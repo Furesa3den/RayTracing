@@ -1,7 +1,44 @@
 #include "Objects/Models/LiveStage.h"
 
+#include "Core/Engine.h"
+#include "Objects/Models/Model.h"
+#include "Graphics/Texture2D.h"
+
 namespace Objects::Models
 {
+	void LiveStage::LoadMaterial(
+		ComPtr<ID3D12DescriptorHeap>& heap,
+		UINT incrementSize,
+		UINT slotBegin,
+		UINT slotStride)
+	{
+		auto device = g_Engine->Device();
+
+		std::wstring texPath[] = {
+			L"assets/models/LiveStage/Texture/Tex_LiveStage_A_Main.jpg",
+			L"assets/models/empty.png",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+			L"assets/models/LiveStage/Texture/",
+		};
+
+		for (size_t i = 0; i < m_meshes.size(); i++) {
+			auto mainTex = Texture2D::Get(texPath[i]);
+
+			D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
+			cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;
+
+			auto srvDesc = mainTex->ViewDesc();
+			device->CreateShaderResourceView(mainTex->Resource(), &srvDesc, cpuHandle);
+		}
+	}
+
+
 	void LiveStage::CreateTLAS(
 		D3D12_RAYTRACING_INSTANCE_DESC* instanceDescs,
 		UINT meshBase,

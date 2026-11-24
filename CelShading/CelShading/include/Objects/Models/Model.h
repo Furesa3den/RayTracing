@@ -39,6 +39,7 @@ namespace Objects {
 	protected:
 		bool CreateVertexBuffer();
 		bool CreateIndexBuffer();
+		std::wstring ReplaceExtension(const std::wstring& origin, const char* ext);
 
 	protected:
 		const wchar_t* modelFile;

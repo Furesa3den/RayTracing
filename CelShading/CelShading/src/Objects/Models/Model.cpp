@@ -11,12 +11,6 @@
 
 namespace fs = std::filesystem;
 
-// 拡張子を置き換える処理
-static std::wstring ReplaceExtension(const std::wstring& origin, const char* ext) {
-	fs::path p = origin.c_str();
-	return p.replace_extension(ext).c_str();
-}
-
 Objects::Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV)
 {
 	modelFile = filePath;
@@ -148,6 +142,12 @@ bool Objects::Model::CreateIndexBuffer() {
 	}
 
 	return true;
+}
+
+// 拡張子を置き換える処理
+std::wstring Objects::Model::ReplaceExtension(const std::wstring& origin, const char* ext) {
+	fs::path p = origin.c_str();
+	return p.replace_extension(ext).c_str();
 }
 
 std::vector<Mesh>& Objects::Model::GetMeshes() { return m_meshes; }

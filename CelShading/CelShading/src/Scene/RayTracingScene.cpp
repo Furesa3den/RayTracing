@@ -239,14 +239,14 @@ void RayTracingScene::Update()
     m_rotateY += 0.02f;
 
     // カメラパラメータ（RasterScene と同じ視点）
-    auto eyePos = XMVectorSet(0.0f, 150.0f, 75.0f, 0.0f);
+    auto eyePos = XMVectorSet(0.0f, 180.0f, 250.0f, 0.0f);
     auto targetPos = XMVectorSet(0.0f, 120.0f, 0.0f, 0.0f);
     auto upward = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
     float fov = XMConvertToRadians(60.0f);
     float aspect = static_cast<float>(WINDOW_WIDTH) / static_cast<float>(WINDOW_HEIGHT);
 
     XMMATRIX view = XMMatrixLookAtRH(eyePos, targetPos, upward);
-    XMMATRIX proj = XMMatrixPerspectiveFovRH(fov, aspect, 0.3f, 1000.0f);
+    XMMATRIX proj = XMMatrixPerspectiveFovRH(fov, aspect, 0.3f, 100000.0f);
 
     auto currentIndex = g_Engine->CurrentBackBufferIndex();
     auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
