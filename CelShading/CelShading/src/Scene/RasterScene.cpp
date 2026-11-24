@@ -8,12 +8,14 @@
 
 #include <filesystem>
 
+#include "Objects/Models/Alicia.h"
+
 using namespace DirectX;
 
 namespace fs = std::filesystem;
 
 bool RasterScene::Init() {
-	fbxModel = new Objects::Model(L"assets/models/Alicia/Alicia_solid_Unity.FBX");
+	fbxModel = new Objects::Models::Alicia();
 	
 	auto eyePos    = XMVectorSet(0.0f, 150.0f, 75.0f, 0.0f); // 視点の位置
 	auto targetPos = XMVectorSet(0.0f, 120.0f,  0.0f, 0.0f); // 視点を向ける座標

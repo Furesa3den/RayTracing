@@ -7,7 +7,7 @@
 #include "Graphics/DescriptorHeap.h"
 #include <vector>
 
-#include "Objects/Model.h"
+#include "Objects/Models/Model.h"
 
 // ラスタライズレンダリングを行うシーン
 class RasterScene : public Scene {

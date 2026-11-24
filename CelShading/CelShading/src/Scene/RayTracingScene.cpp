@@ -58,11 +58,14 @@ bool RayTracingScene::Init()
 
     // ── モデル読み込み ──────────────────────────────────────────────────────
     m_totalMeshes = 0;
-    for (UINT m = 0; m < kModelCount; m++) {
-        m_models[m]   = new Objects::Models::Alicia();
-        m_meshBase[m] = m_totalMeshes;
-        m_totalMeshes += static_cast<UINT>(m_models[m]->GetMeshes().size());
-    }
+
+    m_models[0] = new Objects::Models::Alicia();
+    m_meshBase[0] = m_totalMeshes;
+    m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
+
+    m_models[1] = new Objects::Models::LiveStage();
+    m_meshBase[1] = m_totalMeshes;
+    m_totalMeshes += static_cast<UINT>(m_models[1]->GetMeshes().size());
 
     // テクスチャはDXRヒープ生成後にロードするため、ここではモデルデータのみ
 
@@ -147,27 +150,13 @@ bool RayTracingScene::Init()
 
     // ── TLAS 構築 ────────────────────────────────────────────────────────
     // インスタンスデスクをアップロードバッファに書き込む
-    // モデルごとの X 方向オフセット（1体目は左、2体目は右）
-    static constexpr float kModelOffsetX[kModelCount] = { -35.0f, 35.0f };
-
     std::vector<D3D12_RAYTRACING_INSTANCE_DESC> instanceDescs(m_totalMeshes);
+
+    m_models[1]->SetScale(100.0f);
+
+    // インスタンスデスクの生成は各モデル（Model::CreateTLAS）に任せる
     for (UINT m = 0; m < kModelCount; m++) {
-        const UINT meshCount = static_cast<UINT>(m_models[m]->GetMeshes().size());
-        for (UINT i = 0; i < meshCount; i++) {
-            const UINT g = m_meshBase[m] + i; // 通し番号
-            auto& inst = instanceDescs[g];
-            memset(&inst, 0, sizeof(inst));
-            // 単位行列 + X 方向の平行移動（行優先 3x4）
-            inst.Transform[0][0] = 1.0f;
-            inst.Transform[1][1] = 1.0f;
-            inst.Transform[2][2] = 1.0f;
-            inst.Transform[0][3] = kModelOffsetX[m];
-            inst.InstanceID                          = i; // モデル内メッシュ番号（デバッグ色を両モデルで揃える）
-            inst.InstanceMask                        = 0xFF;
-            inst.InstanceContributionToHitGroupIndex = g; // ヒットグループレコードは通し番号で参照
-            inst.Flags                               = D3D12_RAYTRACING_INSTANCE_FLAG_NONE;
-            inst.AccelerationStructure               = m_blas[g]->GetGPUVirtualAddress();
-        }
+	    m_models[m]->CreateTLAS(instanceDescs.data(), m_meshBase[m], m_blas);
     }
 
     UINT64 instanceDescSize = sizeof(D3D12_RAYTRACING_INSTANCE_DESC) * m_totalMeshes;
