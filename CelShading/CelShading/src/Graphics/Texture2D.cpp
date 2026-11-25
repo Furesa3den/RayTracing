@@ -47,7 +47,7 @@ bool Texture2D::Load(std::wstring& path) {
 
 	HRESULT hr = E_FAIL; // 未対応の拡張子は失敗として扱う
 	
-	if (ext == L"png" || ext == L"jpg") // pngの時はWICFileを使う
+	if (ext == L"png" || ext == L"jpg") // pngまたはjpgの時はWICFileを使う
 		hr = LoadFromWICFile(path.c_str(), WIC_FLAGS_NONE, &meta, scratch);
 	else if (ext == L"tga") // tgaの時はTGAFileを使う
 		hr = LoadFromTGAFile(path.c_str(), &meta, scratch);

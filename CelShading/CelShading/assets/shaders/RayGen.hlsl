@@ -46,7 +46,7 @@ void RayGen()
     ray.Origin    = rayOriginWorld;
     ray.Direction = rayDirection;
     ray.TMin      = 0.001f;
-    ray.TMax      = 1000.0f;
+    ray.TMax      = 10000.0f;
 
     RayPayload payload;
     payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);

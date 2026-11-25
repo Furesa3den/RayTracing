@@ -6,7 +6,7 @@ namespace Objects::Models
 	class LiveStage : public Model
 	{
 	public:
-		LiveStage() : Model(L"assets/models/LiveStage/LiveStage.fbx", false, false)
+		LiveStage() : Model(L"assets/models/LiveStage/LiveStage.fbx", false, true)
 		{
 		}
 
