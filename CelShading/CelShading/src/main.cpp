@@ -2,7 +2,7 @@
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR lpCmdLine, int nCmdShow)
 {
-	StartApp(TEXT("DirectX12入門"));
+	StartApp(TEXT("DirectX12"));
 	return 0;
 }
 

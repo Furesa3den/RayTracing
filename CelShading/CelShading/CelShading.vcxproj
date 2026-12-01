@@ -88,6 +88,15 @@
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
     </Manifest>
+    <FxCompile>
+      <EntryPointName />
+    </FxCompile>
+    <FxCompile>
+      <ShaderType>Library</ShaderType>
+    </FxCompile>
+    <FxCompile>
+      <ShaderModel>6.3</ShaderModel>
+    </FxCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
@@ -107,6 +116,15 @@
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
     </Manifest>
+    <FxCompile>
+      <EntryPointName />
+    </FxCompile>
+    <FxCompile>
+      <ShaderType>Library</ShaderType>
+    </FxCompile>
+    <FxCompile>
+      <ShaderModel>6.3</ShaderModel>
+    </FxCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -139,6 +157,7 @@
     </FxCompile>
     <FxCompile>
       <ShaderModel>6.3</ShaderModel>
+      <EntryPointName />
     </FxCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -164,6 +183,7 @@
     </FxCompile>
     <FxCompile>
       <ShaderModel>6.3</ShaderModel>
+      <EntryPointName />
     </FxCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -174,6 +194,7 @@
     <ClCompile Include="src\Core\Engine.cpp" />
     <ClCompile Include="src\Graphics\IndexBuffer.cpp" />
     <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\Objects\Camera.cpp" />
     <ClCompile Include="src\Objects\Models\Model.cpp" />
     <ClCompile Include="src\Graphics\PipelineState.cpp" />
     <ClCompile Include="src\Graphics\RootSignature.cpp" />
@@ -195,6 +216,7 @@
     <ClInclude Include="include\Graphics\DescriptorHeap.h" />
     <ClInclude Include="include\Core\Engine.h" />
     <ClInclude Include="include\Graphics\IndexBuffer.h" />
+    <ClInclude Include="include\Objects\Camera.h" />
     <ClInclude Include="include\Objects\Models\Model.h" />
     <ClInclude Include="include\Graphics\PipelineState.h" />
     <ClInclude Include="include\Objects\Models\Alicia.h" />
@@ -236,6 +258,12 @@
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="assets\shaders\Lighting.hlsli">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+    </None>
     <None Include="packages.config" />
     <None Include="assets\shaders\RayGen.hlsl" />
     <None Include="assets\shaders\Miss.hlsl" />

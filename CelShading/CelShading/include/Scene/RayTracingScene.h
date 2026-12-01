@@ -9,14 +9,38 @@
 #include <d3d12.h>
 #include <vector>
 
+#include "Objects/Camera.h"
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  シェーダーテーブルの各レコードに書き込む定数（ローカルルートシグネチャ用）
 // ─────────────────────────────────────────────────────────────────────────────
+struct DirectionalLightCB
+{
+	XMFLOAT3 direction;
+	float intensity;
+	XMFLOAT3 color;
+	float padding;
+};
+
+struct SpotLightCB
+{
+	XMFLOAT3 position;
+	float range;
+	XMFLOAT3 direction;
+	float innerCos;
+	XMFLOAT3 color;
+	float outerCos;
+	float intensity;
+	XMFLOAT3 padding;
+};
+
 struct alignas(256) RayTracingCB {
-    DirectX::XMMATRIX ViewInv;   // ビュー逆行列
-    DirectX::XMMATRIX ProjInv;   // プロジェクション逆行列
-    DirectX::XMFLOAT3 LightDir;  // 平行光源の方向（ワールド空間）
-    float             Padding;
+	XMMATRIX ViewInv; // ビュー逆行列
+	XMMATRIX ProjInv; // プロジェクション逆行列
+	DirectionalLightCB DirLight;
+	SpotLightCB SpotLight;
+	XMFLOAT3 AmbientColor;
+	float Padding;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -44,7 +68,7 @@ private:
 
     // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
     ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
-    float           m_rotateY = 0.0f;
+    Objects::Camera* m_camera;
 
     // ── アクセラレーション構造 ────────────────────────────────────────────────
     // BLAS: メッシュ1本ごとに1つ
@@ -68,6 +92,8 @@ private:
     // ── シェーダーテーブル ────────────────────────────────────────────────────
     ComPtr<ID3D12Resource> m_rayGenTable;
     ComPtr<ID3D12Resource> m_missTable;
+    UINT64 m_missRecordSize;
+    UINT64 m_missTableSize;
     ComPtr<ID3D12Resource> m_hitGroupTable;
     UINT64                 m_hitGroupRecordSize = 0; // ローカルRS込みのレコードサイズ
 

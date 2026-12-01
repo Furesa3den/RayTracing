@@ -2,8 +2,8 @@
 #include <Windows.h>
 #include <cstdio>
 
-const UINT WINDOW_WIDTH = 1280;
-const UINT WINDOW_HEIGHT = 720;
+constexpr UINT WINDOW_WIDTH = 1280;
+constexpr UINT WINDOW_HEIGHT = 720;
 
 void StartApp(const TCHAR* appName);
 

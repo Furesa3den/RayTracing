@@ -1,24 +1,35 @@
 #pragma once
-#include <d3d12.h>
+#include <DirectXMath.h>
+
+using namespace DirectX;
 
 namespace Objects
 {
 	class Object
 	{
 	public:
-		void SetPos(FLOAT x, FLOAT y, FLOAT z);
-		void SetPosX(FLOAT x);
-		void SetPosY(FLOAT y);
-		void SetPosZ(FLOAT z);
+		void SetPos(XMFLOAT3 pos);
+		void SetPos(float x, float y, float z);
+		void SetPosX(float x);
+		void SetPosY(float y);
+		void SetPosZ(float z);
 
-		void SetScale(FLOAT x, FLOAT y, FLOAT z);
-		void SetScale(FLOAT scale);
-		void SetScaleX(FLOAT x);
-		void SetScaleY(FLOAT y);
-		void SetScaleZ(FLOAT z);
+		void AddPosX(float x);
+		void AddPosY(float y);
+		void AddPosZ(float z);
+
+		void SetScale(float x, float y, float z);
+		void SetScale(float scale);
+		void SetScaleX(float x);
+		void SetScaleY(float y);
+		void SetScaleZ(float z);
+
+		XMVECTOR Vector();
+
+		XMFLOAT3 Position();
 
 	protected:
-		FLOAT m_transform[3][4] = {
+		float m_transform[3][4] = {
 			{1.0f, 0, 0, 0},
 			{0, 1.0f, 0, 0},
 			{0, 0, 1.0f, 0},

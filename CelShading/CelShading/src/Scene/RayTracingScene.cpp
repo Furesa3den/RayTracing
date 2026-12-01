@@ -16,10 +16,11 @@ static constexpr UINT kShaderIdentifierSize = D3D12_SHADER_IDENTIFIER_SIZE_IN_BY
 static constexpr UINT kShaderRecordAlign    = D3D12_RAYTRACING_SHADER_TABLE_BYTE_ALIGNMENT;
 
 // シェーダーエントリポイント名
-static const wchar_t* kRayGenName   = L"RayGen";
-static const wchar_t* kMissName     = L"Miss";
+static const wchar_t* kRayGenName = L"RayGen";
+static const wchar_t* kMissName = L"Miss";
+static const wchar_t* kShadowMissName = L"ShadowMiss";
 static const wchar_t* kHitGroupName = L"HitGroup";
-static const wchar_t* kCHitName     = L"ClosestHit";
+static const wchar_t* kCHitName = L"ClosestHit";
 
 // コンパイル済みシェーダーのパス
 static const wchar_t* kRayGenCso     = L"../x64/Debug/RayGen.cso";
@@ -56,7 +57,7 @@ bool RayTracingScene::Init()
     // ── DXR サポート確認 ────────────────────────────────────────────────────
     if (!g_Engine->CheckDXRSupport()) return false;
 
-    // ── モデル読み込み ──────────────────────────────────────────────────────
+    // ── モデルセットアップ ──────────────────────────────────────────────────────
     m_totalMeshes = 0;
 
     m_models[0] = new Objects::Models::Alicia();
@@ -64,10 +65,19 @@ bool RayTracingScene::Init()
     m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
 
     m_models[1] = new Objects::Models::LiveStage();
+    m_models[1]->SetScale(100.0f);
     m_meshBase[1] = m_totalMeshes;
     m_totalMeshes += static_cast<UINT>(m_models[1]->GetMeshes().size());
 
     // テクスチャはDXRヒープ生成後にロードするため、ここではモデルデータのみ
+
+    // ── カメラセットアップ ──────────────────────────────────────────────────────
+    auto eyePos = XMFLOAT3(0.0f, 10.0f, 250.0f);
+    auto targetPos = XMFLOAT3(0.0f, 120.0f, 0.0f);
+    auto upward = XMFLOAT3(0.0f, 1.0f, 0.0f);
+    float fov = XMConvertToRadians(60.0f);
+    float aspect = static_cast<float>(WINDOW_WIDTH) / static_cast<float>(WINDOW_HEIGHT);
+    m_camera = new Objects::Camera(eyePos, targetPos, upward, fov, aspect);
 
     // ── 定数バッファ ────────────────────────────────────────────────────────
     for (size_t i = 0; i < Engine::FRAME_BUFFER_COUNT; i++) {
@@ -152,8 +162,6 @@ bool RayTracingScene::Init()
     // インスタンスデスクをアップロードバッファに書き込む
     std::vector<D3D12_RAYTRACING_INSTANCE_DESC> instanceDescs(m_totalMeshes);
 
-    m_models[1]->SetScale(100.0f);
-
     // インスタンスデスクの生成は各モデル（Model::CreateTLAS）に任せる
     for (UINT m = 0; m < kModelCount; m++) {
 	    m_models[m]->CreateTLAS(instanceDescs.data(), m_meshBase[m], m_blas);
@@ -236,23 +244,32 @@ bool RayTracingScene::Init()
 // ─────────────────────────────────────────────────────────────────────────────
 void RayTracingScene::Update()
 {
-    m_rotateY += 0.02f;
+	if (m_camera->Position().y < 180.0f)
+		m_camera->AddPosY(1.0f);
 
-    // カメラパラメータ（RasterScene と同じ視点）
-    auto eyePos = XMVectorSet(0.0f, 180.0f, 250.0f, 0.0f);
-    auto targetPos = XMVectorSet(0.0f, 120.0f, 0.0f, 0.0f);
-    auto upward = XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
-    float fov = XMConvertToRadians(60.0f);
-    float aspect = static_cast<float>(WINDOW_WIDTH) / static_cast<float>(WINDOW_HEIGHT);
-
-    XMMATRIX view = XMMatrixLookAtRH(eyePos, targetPos, upward);
-    XMMATRIX proj = XMMatrixPerspectiveFovRH(fov, aspect, 0.3f, 100000.0f);
-
-    auto currentIndex = g_Engine->CurrentBackBufferIndex();
+	auto currentIndex = g_Engine->CurrentBackBufferIndex();
     auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
-    cb->ViewInv = XMMatrixInverse(nullptr, view);
-    cb->ProjInv = XMMatrixInverse(nullptr, proj);
-    cb->LightDir = { 0.577f, -0.577f, -0.577f }; // 光の進行方向。左上手前から照らす平行光源
+	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
+	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
+	cb->DirLight = DirectionalLightCB{
+		// 光の進行方向。左上手前から照らす平行光源
+		.direction = {0.577f, -0.577f, -0.577f},
+		.intensity = 0.4f,
+		.color = {1.0f, 1.0f, 1.0f},
+		.padding = 1.0f
+	};
+	cb->SpotLight = SpotLightCB{
+		// スポットライト
+		.position = {0.0f, 200.0f, 50.0f},
+		.range = 300.0f,
+		.direction = {-0.4f, -1.0f, -0.577f},
+		.innerCos = cosf(XMConvertToRadians(20.0f)),
+		.color = {1.0f, 1.0f, 1.0f},
+		.outerCos = cosf(XMConvertToRadians(45.0f)),
+		.intensity = 1.5f,
+		.padding = {1.0f, 1.0f, 1.0f}
+	};
+	cb->AmbientColor = {0.1f, 0.1f, 0.1f};
     cb->Padding = 0.0f;
 }
 
@@ -299,8 +316,8 @@ void RayTracingScene::Draw()
     dispatchDesc.RayGenerationShaderRecord.StartAddress = m_rayGenTable->GetGPUVirtualAddress();
     dispatchDesc.RayGenerationShaderRecord.SizeInBytes = recordSize;
     dispatchDesc.MissShaderTable.StartAddress = m_missTable->GetGPUVirtualAddress();
-    dispatchDesc.MissShaderTable.SizeInBytes = recordSize;
-    dispatchDesc.MissShaderTable.StrideInBytes = recordSize;
+    dispatchDesc.MissShaderTable.SizeInBytes = m_missTableSize;
+    dispatchDesc.MissShaderTable.StrideInBytes = m_missRecordSize;
     dispatchDesc.HitGroupTable.StartAddress  = m_hitGroupTable->GetGPUVirtualAddress();
     dispatchDesc.HitGroupTable.SizeInBytes   = m_hitGroupRecordSize * m_totalMeshes;
     dispatchDesc.HitGroupTable.StrideInBytes = m_hitGroupRecordSize;
@@ -427,6 +444,7 @@ bool RayTracingScene::CreateRaytracingPipeline()
     // ── DXIL ライブラリ（シェーダーごとに1つ） ────────────────────────────
     D3D12_EXPORT_DESC rgExport = { kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE };
     D3D12_EXPORT_DESC msExport = { kMissName,   nullptr, D3D12_EXPORT_FLAG_NONE };
+    D3D12_EXPORT_DESC sdwmsExport = {kShadowMissName, nullptr, D3D12_EXPORT_FLAG_NONE};
     D3D12_EXPORT_DESC chExport = { kCHitName,   nullptr, D3D12_EXPORT_FLAG_NONE };
 
     D3D12_DXIL_LIBRARY_DESC rgLib = {};
@@ -439,6 +457,11 @@ bool RayTracingScene::CreateRaytracingPipeline()
     msLib.NumExports  = 1;
     msLib.pExports    = &msExport;
 
+    D3D12_DXIL_LIBRARY_DESC sdwmsLib = {};
+    sdwmsLib.DXILLibrary = {missBytes.data(), missBytes.size()};
+    sdwmsLib.NumExports = 1;
+    sdwmsLib.pExports = &sdwmsExport;
+
     D3D12_DXIL_LIBRARY_DESC chLib = {};
     chLib.DXILLibrary = { chitBytes.data(), chitBytes.size() };
     chLib.NumExports  = 1;
@@ -446,6 +469,7 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &rgLib });
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &msLib });
+    subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &sdwmsLib});
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &chLib });
 
     // ── ヒットグループ（ClosestHit をまとめる） ────────────────────────────
@@ -463,7 +487,7 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     // ── パイプラインコンフィグ（最大再帰深度） ─────────────────────────────
     D3D12_RAYTRACING_PIPELINE_CONFIG pipelineConfig = {};
-    pipelineConfig.MaxTraceRecursionDepth = 1;
+    pipelineConfig.MaxTraceRecursionDepth = 2;
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_PIPELINE_CONFIG, &pipelineConfig });
 
     // ── グローバルルートシグネチャ ─────────────────────────────────────────
@@ -656,7 +680,36 @@ bool RayTracingScene::BuildShaderTable()
     };
 
     m_rayGenTable = makeTable(kRayGenName);
-    m_missTable   = makeTable(kMissName);
+
+    {
+	    void* missId = m_rtStateObjectProps->GetShaderIdentifier(kMissName);
+	    void* sdwMissId = m_rtStateObjectProps->GetShaderIdentifier(kShadowMissName);
+	    if (!missId || !sdwMissId)
+	    {
+		    DebugLog("MissまたはShadowMissのShaderIdentifier取得に失敗\n");
+		    return false;
+	    }
+
+	    const UINT64 missRecordCount = 2;
+	    const UINT64 missTableSize = recordSize * missRecordCount;
+
+	    m_missTable = CreateBuffer(missTableSize, D3D12_RESOURCE_FLAG_NONE,
+	                               D3D12_RESOURCE_STATE_GENERIC_READ,
+	                               D3D12_HEAP_TYPE_UPLOAD);
+
+	    uint8_t* pMapped = nullptr;
+	    m_missTable->Map(0, nullptr, reinterpret_cast<void**>(&pMapped));
+
+	    //スロット 0 (MissShaderIndex = 0): 通常レイ用
+	    memcpy(pMapped + recordSize * 0, missId, kShaderIdentifierSize);
+	    //スロット 1 (MissShaderIndex = 1): シャドウレイ用
+	    memcpy(pMapped + recordSize * 1, sdwMissId, kShaderIdentifierSize);
+
+	    m_missTable->Unmap(0, nullptr);
+	    m_missRecordSize = recordSize;
+	    m_missTableSize = missTableSize;
+    }
+    
 
     // ヒットグループテーブル: メッシュ数分のレコード
     // 各レコード = ShaderIdentifier(32B) + GPUDescriptorHandle(8B) をアライン

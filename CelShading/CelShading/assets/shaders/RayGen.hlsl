@@ -4,6 +4,8 @@
 //  各ピクセルに対してプライマリレイを生成し、TLASに向けて発射する。
 // ─────────────────────────────────────────────────────────────────────────────
 
+#include "Lighting.hlsli"
+
 // グローバルルートシグネチャと対応するバインディング
 RWTexture2D<float4>           g_Output : register(u0); // 出力画像
 RaytracingAccelerationStructure g_TLAS : register(t0); // TLAS
@@ -12,7 +14,9 @@ cbuffer RayTracingCB : register(b0)
 {
     float4x4 g_ViewInv;     // ビュー逆行列
     float4x4 g_ProjInv;     // プロジェクション逆行列
-    float3   g_LightDir;    // 平行光源の方向（ワールド空間）
+    DirectionalLight g_DirLight;
+    SpotLight g_spotLight;
+    float3 g_AmbientColor;
     float    g_Padding;
 };
 

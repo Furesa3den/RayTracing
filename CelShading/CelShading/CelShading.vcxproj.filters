@@ -72,6 +72,9 @@
     <ClCompile Include="src\Objects\Object.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="src\Objects\Camera.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Core\App.h">
@@ -137,6 +140,9 @@
     <ClInclude Include="include\Objects\Object.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="include\Objects\Camera.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CelShading.rc">
@@ -152,5 +158,6 @@
     <None Include="assets\shaders\RayGen.hlsl" />
     <None Include="assets\shaders\Miss.hlsl" />
     <None Include="assets\shaders\ClosestHit.hlsl" />
+    <None Include="assets\shaders\Lighting.hlsli" />
   </ItemGroup>
 </Project>

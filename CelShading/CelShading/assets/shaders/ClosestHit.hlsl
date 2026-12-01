@@ -5,12 +5,16 @@
 //  バリセントリクスで UV と法線を補間してテクスチャ付きの拡散照明を計算する。
 // ─────────────────────────────────────────────────────────────────────────────
 
+#include "Lighting.hlsli"
+
 // ── グローバルルートシグネチャ ─────────────────────────────────────────────
 cbuffer RayTracingCB : register(b0)
 {
     float4x4 g_ViewInv;
     float4x4 g_ProjInv;
-    float3   g_LightDir; // 光の進行方向（ワールド空間）
+    DirectionalLight g_DirLight;
+    SpotLight g_spotLight;
+    float3 g_AmbientColor;
     float    g_Padding;
 };
 
@@ -26,6 +30,7 @@ struct Vertex
 
 // ── ローカルルートシグネチャ（メッシュごとに異なる） ────────────────────────
 // 連続した3ディスクリプタ: t1=テクスチャ, t2=頂点バッファ, t3=インデックスバッファ
+RaytracingAccelerationStructure g_Scene : register(t0);
 Texture2D                g_DiffuseTex : register(t1, space1);
 StructuredBuffer<Vertex> g_Vertices   : register(t2, space1);
 ByteAddressBuffer        g_Indices    : register(t3, space1);
@@ -127,12 +132,7 @@ void ClosestHit(inout RayPayload payload,
 
     // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
     float3 normal = normalize(mul(objectNormal, (float3x3)WorldToObject3x4()));
-
-    // ── ランバート拡散 + アンビエント ───────────────────────────────────────
-    float3 toLight = normalize(-g_LightDir);
-    float  NdotL   = max(dot(normal, toLight), 0.0f);
-    float  lighting = 0.4f + 0.6f * NdotL;
-
+    
     // ── テクスチャサンプリング ───────────────────────────────────────────────
 #if DEBUG_VIEW == 1
     // メッシュ番号ごとに色分けする。2つのメッシュが重なっていると、境界が細かく入り混じって見える
@@ -159,6 +159,20 @@ void ClosestHit(inout RayPayload payload,
 
     // ray cone で推定した LOD を指定してサンプリングする
     float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, uv, lod);
+    
+    // ── ライティング計算 ───────────────────────────────────────────────
+    SurfaceInfo surface;
+    surface.WorldPos = WorldRayOrigin() + WorldRayDirection() * RayTCurrent();
+    surface.Normal = normal;
+    surface.ViewDir = -WorldRayDirection();
+    surface.Albedo = texColor.rgb;
 
-    payload.Color = float4(texColor.rgb * lighting, 1.0f);
+    // １．環境光(ベースとなる最低限の明るさ)を1回だけ計算
+    float3 finalColor = surface.Albedo * g_AmbientColor;
+
+    // ２．各ライトの寄与を加算
+    finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
+    finalColor += EvaluateSpotLight(surface, g_spotLight, g_Scene);
+
+    payload.Color = float4(finalColor, 1.0f);
 }
