@@ -10,28 +10,7 @@ struct SurfaceInfo
     float3 Normal;      // ワールド法線(正規化済み)
     float3 ViewDir;     // カメラへ向かう視線ベクトル(鏡面反射用)
     float3 Albedo;      // テクスチャから取得したベースカラー
-};
-
-// 平行光源データ
-struct DirectionalLight
-{
-    float3 Direction;   // 光の進行方向
-    float Intensity;    // 光の強さ
-    float3 Color;       // 光の色
-    float Padding;
-};
-
-// スポットライトデータ
-struct SpotLight
-{
-    float3 Position;    // ライトの位置
-    float Range;        // 光が届く最大距離
-    float3 Direction;   // 照射方向(正規化済み)
-    float InnerCos;     // 内側角度のcos値
-    float3 Color;       // 光の色
-    float OuterCos;     // 外側角度のcos値
-    float Intensity;    // 光の強さ
-    float3 Padding;
+    MaterialParam Material;    // マテリアルデータ
 };
 
 // 共通のシャドウレイ発射関数
@@ -87,7 +66,7 @@ float3 EvaluateDirectionalLight(
     {
         return float3(0.0f, 0.0f, 0.0f);
     }
-
+    
     return surface.Albedo * light.Color * light.Intensity * NdotL;
 }
 
@@ -131,7 +110,16 @@ float3 EvaluateSpotLight(
     // 角度減衰
     float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
     
-    return surface.Albedo * light.Color * light.Intensity * NdotL * distAtten * spotAtten;
+    // 鏡面ハイライト
+    float3 H = normalize(L + surface.ViewDir);
+    float NdotH = max(dot(surface.Normal, H), 0.0f);
+    float shininess = lerp(128.0f, 4.0f, surface.Material.roughness);
+    float3 specColor = lerp(float3(1.0f, 1.0f, 1.0f), surface.Albedo, surface.Material.metallic);
+    float3 specular = specColor * pow(NdotH, shininess) * surface.Material.specularScale;
+
+    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * NdotL;
+    
+    return (diffuse + specular) * light.Color * light.Intensity * distAtten * spotAtten;
 }
 
 #endif

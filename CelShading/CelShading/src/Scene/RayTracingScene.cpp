@@ -5,6 +5,8 @@
 #include <d3dx12.h>
 #include <DirectXMath.h>
 
+#include "Graphics/Material.h"
+
 
 using namespace DirectX;
 
@@ -100,8 +102,8 @@ bool RayTracingScene::Init()
     };
     m_spotLightCB[1] = SpotLightCB{
 	    .position = {100.0f, 20.0f, 30.0f},
-	    .range = 1000.0f,
-	    .direction = NormalizeFloat3(-100.0f, 50.0f, -50.0f),
+	    .range = 2000.0f,
+	    .direction = NormalizeFloat3(-100.0f, 100.0f, -50.0f),
 	    .innerCos = cosf(XMConvertToRadians(30.0f)),
 	    .color = {1.0f, 0.0f, 0.0f},
 	    .outerCos = cosf(XMConvertToRadians(55.0f)),
@@ -110,8 +112,8 @@ bool RayTracingScene::Init()
     };
     m_spotLightCB[2] = SpotLightCB{
 	    .position = {-100.0f, 20.0f, 30.0f},
-	    .range = 1000.0f,
-	    .direction = NormalizeFloat3(100.0f, 50.0f, -50.0f),
+	    .range = 2000.0f,
+	    .direction = NormalizeFloat3(100.0f, 100.0f, -50.0f),
 	    .innerCos = cosf(XMConvertToRadians(30.0f)),
 	    .color = {0.0f, 0.0f, 1.0f},
 	    .outerCos = cosf(XMConvertToRadians(55.0f)),
@@ -406,8 +408,13 @@ bool RayTracingScene::CreateRootSignature()
         // t1(テクスチャ), t2(頂点バッファ), t3(インデックスバッファ) を space1 に
         // 連続した3ディスクリプタとして1つのテーブルで渡す
         CD3DX12_DESCRIPTOR_RANGE texRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 1, 1);
-        CD3DX12_ROOT_PARAMETER localParam = {};
-        localParam.InitAsDescriptorTable(1, &texRange);
+        CD3DX12_ROOT_PARAMETER localParams[2] = {};
+        localParams[0].InitAsDescriptorTable(1, &texRange);
+        localParams[1].InitAsConstants(
+	        sizeof(MaterialParam) / sizeof(UINT),
+	        0,
+	        1
+        );
 
         // スタティックサンプラー (s0, space1)
         D3D12_STATIC_SAMPLER_DESC samplerDesc = {};
@@ -422,8 +429,8 @@ bool RayTracingScene::CreateRootSignature()
         samplerDesc.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
         D3D12_ROOT_SIGNATURE_DESC localDesc = {};
-        localDesc.NumParameters     = 1;
-        localDesc.pParameters       = &localParam;
+        localDesc.NumParameters = _countof(localParams);
+        localDesc.pParameters = localParams;
         localDesc.NumStaticSamplers = 1;
         localDesc.pStaticSamplers   = &samplerDesc;
         localDesc.Flags             = D3D12_ROOT_SIGNATURE_FLAG_LOCAL_ROOT_SIGNATURE;
@@ -738,7 +745,7 @@ bool RayTracingScene::BuildShaderTable()
     // 各レコード = ShaderIdentifier(32B) + GPUDescriptorHandle(8B) をアライン
     {
         // ローカルルートシグネチャのパラメータ: DescriptorTable (GPU handle 8 byte)
-        UINT64 localParamSize = sizeof(D3D12_GPU_DESCRIPTOR_HANDLE); // 8 byte
+        UINT64 localParamSize = sizeof(D3D12_GPU_DESCRIPTOR_HANDLE) + sizeof(MaterialParam);
         UINT64 hitRecordSize  = alignUp(kShaderIdentifierSize + localParamSize, kShaderRecordAlign);
 
         UINT64 hitTableSize = hitRecordSize * m_totalMeshes;
@@ -759,6 +766,28 @@ bool RayTracingScene::BuildShaderTable()
             D3D12_GPU_DESCRIPTOR_HANDLE texHandle = m_dxrDescHeap->GetGPUDescriptorHandleForHeapStart();
             texHandle.ptr += (SLOT_TEX_BEGIN + i * SLOT_PER_MESH) * m_dxrDescIncrementSize; // 先頭=テクスチャ、続けて VB, IB
             memcpy(pRecord + kShaderIdentifierSize, &texHandle, sizeof(texHandle));
+
+            // メッシュ毎のマテリアル設定
+            MaterialParam mat;
+            if (i < m_meshBase[1])
+            {
+	            mat = {
+		            .emissive = {0.0f, 0.0f, 0.0f},
+		            .roughness = 0.95f,
+		            .metallic = 0.0f,
+		            .specularScale = 0.05f
+	            };
+            }
+            else
+            {
+	            mat = {
+		            .emissive = {0.0f, 0.0f, 0.0f},
+		            .roughness = 0.25f,
+		            .metallic = 0.3f,
+		            .specularScale = 0.8f
+	            };
+            }
+            memcpy(pRecord + kShaderIdentifierSize + sizeof(texHandle), &mat, sizeof(mat));
         }
         m_hitGroupTable->Unmap(0, nullptr);
 

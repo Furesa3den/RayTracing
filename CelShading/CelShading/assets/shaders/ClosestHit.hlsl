@@ -5,7 +5,7 @@
 //  バリセントリクスで UV と法線を補間してテクスチャ付きの拡散照明を計算する。
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include "Common.hlsli"
+#include "Lighting.hlsli"
 
 // CPU 側 Vertex 構造体（60 byte）と同じレイアウト
 struct Vertex
@@ -24,6 +24,7 @@ Texture2D                g_DiffuseTex : register(t1, space1);
 StructuredBuffer<Vertex> g_Vertices   : register(t2, space1);
 ByteAddressBuffer        g_Indices    : register(t3, space1);
 SamplerState             g_Sampler    : register(s0, space1);
+ConstantBuffer<MaterialParam> g_Material : register(b0, space1);
 
 // ── 診断用の表示切り替え ─────────────────────────────────────────────────────
 //   0: 通常表示
@@ -150,6 +151,7 @@ void ClosestHit(inout RayPayload payload,
     surface.Normal = normal;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = texColor.rgb;
+    surface.Material = g_Material;
 
     // １．環境光(ベースとなる最低限の明るさ)を1回だけ計算
     float3 finalColor = surface.Albedo * g_AmbientColor;

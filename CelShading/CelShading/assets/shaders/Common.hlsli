@@ -1,7 +1,36 @@
 #ifndef COMMON_HLSLI
 #define COMMON_HLSLI
 
-#include "Lighting.hlsli"
+// 平行光源データ
+struct DirectionalLight
+{
+    float3 Direction; // 光の進行方向
+    float Intensity; // 光の強さ
+    float3 Color; // 光の色
+    float Padding;
+};
+
+// スポットライトデータ
+struct SpotLight
+{
+    float3 Position; // ライトの位置
+    float Range; // 光が届く最大距離
+    float3 Direction; // 照射方向(正規化済み)
+    float InnerCos; // 内側角度のcos値
+    float3 Color; // 光の色
+    float OuterCos; // 外側角度のcos値
+    float Intensity; // 光の強さ
+    float3 Padding;
+};
+
+// マテリアルパラメータ
+struct MaterialParam
+{
+    float3 emissive; // 自己発光色
+    float roughness; // 粗さ
+    float metallic; // 光沢
+    float specularScale; // 反射強度
+};
 
 // ── グローバルルートシグネチャ ─────────────────────────────────────────────
 cbuffer RayTracingCB : register(b0)
