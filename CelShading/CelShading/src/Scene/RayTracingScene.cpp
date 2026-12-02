@@ -756,39 +756,30 @@ bool RayTracingScene::BuildShaderTable()
         m_hitGroupTable->Map(0, nullptr, reinterpret_cast<void**>(&pMapped));
         void* shaderId = m_rtStateObjectProps->GetShaderIdentifier(kHitGroupName);
 
-        for (size_t i = 0; i < m_totalMeshes; i++) { // i は全モデル通しのメッシュ番号
-            uint8_t* pRecord = pMapped + i * hitRecordSize;
 
-            // ShaderIdentifier を先頭に書き込む
-            memcpy(pRecord, shaderId, kShaderIdentifierSize);
+        for (UINT m = 0; m<kModelCount; m++)
+        {
+            const auto& materials = m_models[m]->GetMaterialParams();
+            const UINT meshCount = static_cast<UINT>(materials.size());
 
-            // ローカルルートパラメータ: このメッシュのテクスチャ GPU ハンドル
-            D3D12_GPU_DESCRIPTOR_HANDLE texHandle = m_dxrDescHeap->GetGPUDescriptorHandleForHeapStart();
-            texHandle.ptr += (SLOT_TEX_BEGIN + i * SLOT_PER_MESH) * m_dxrDescIncrementSize; // 先頭=テクスチャ、続けて VB, IB
-            memcpy(pRecord + kShaderIdentifierSize, &texHandle, sizeof(texHandle));
-
-            // メッシュ毎のマテリアル設定
-            MaterialParam mat;
-            if (i < m_meshBase[1])
+            for (UINT i = 0; i< meshCount; i++)
             {
-	            mat = {
-		            .emissive = {0.0f, 0.0f, 0.0f},
-		            .roughness = 0.0f,
-		            .metallic = 0.0f,
-		            .specularScale = 0.00f
-	            };
+                const UINT g = m_meshBase[m] + i; // 全モデル通しのメッシュ番号
+                uint8_t* pRecord = pMapped + g * hitRecordSize;
+
+                // 1．ShaderIdentifier
+                memcpy(pRecord, shaderId, kShaderIdentifierSize);
+
+                // 2．ローカルルートパラメータ(テクスチャ等のGPUハンドル)
+                D3D12_GPU_DESCRIPTOR_HANDLE texHandle = m_dxrDescHeap->GetGPUDescriptorHandleForHeapStart();
+                texHandle.ptr += (SLOT_TEX_BEGIN + g * SLOT_PER_MESH) * m_dxrDescIncrementSize;
+                memcpy(pRecord + kShaderIdentifierSize, &texHandle, sizeof(texHandle));
+
+                // 3．モデル側から取得したマテリアルパラメータ
+                memcpy(pRecord + kShaderIdentifierSize + sizeof(texHandle), &materials[i], sizeof(MaterialParam));
             }
-            else
-            {
-	            mat = {
-		            .emissive = {0.0f, 0.0f, 0.0f},
-		            .roughness = 0.15f,
-		            .metallic = 0.5f,
-		            .specularScale = 1.0f
-	            };
-            }
-            memcpy(pRecord + kShaderIdentifierSize + sizeof(texHandle), &mat, sizeof(mat));
         }
+
         m_hitGroupTable->Unmap(0, nullptr);
 
         // DispatchRays で使うストライドを hitRecordSize に更新するため保持

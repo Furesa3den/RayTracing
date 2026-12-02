@@ -30,6 +30,10 @@ struct MaterialParam
     float roughness; // 粗さ
     float metallic; // 光沢
     float specularScale; // 反射強度
+    float sheen; // 輪郭光沢の強度
+    float wrap; // 陰影の柔らかさ
+    float3 sheenColor; // 輪郭光沢の色
+    float fabricFreq; // 折り目の細かさ
 };
 
 // ── グローバルルートシグネチャ ─────────────────────────────────────────────

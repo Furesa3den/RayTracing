@@ -8,6 +8,8 @@
 #include <d3d12.h>
 #include <vector>
 
+#include "Graphics/Material.h"
+
 
 namespace Objects {
 	class Model : public Object
@@ -35,6 +37,7 @@ namespace Objects {
 		std::vector<VertexBuffer*>& GetVertexBuffers();
 		std::vector<IndexBuffer*>& GetIndexBuffers();
 		std::vector<DescriptorHandle*>& GetMaterialHandles();
+		std::vector<MaterialParam>& GetMaterialParams();
 
 	protected:
 		bool CreateVertexBuffer();
@@ -47,5 +50,6 @@ namespace Objects {
 		std::vector<VertexBuffer*> m_vertexBuffers;
 		std::vector<IndexBuffer*> m_indexBuffers;
 		std::vector<DescriptorHandle*> m_materialHandles;
+		std::vector<MaterialParam> m_materialParams;
 	};
 }

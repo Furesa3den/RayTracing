@@ -54,6 +54,20 @@ Objects::Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV)
 		DebugLog("インデックスバッファの生成に失敗\n");
 		return;
 	}
+
+	m_materialParams.resize(
+		m_meshes.size(),
+		MaterialParam{
+			.emissive = {0.0f, 0.0f, 0.0f},
+			.roughness = 0.8f,
+			.metallic = 0.0f,
+			.specularScale = 0.1f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = {0.0f, 0.0f, 0.0f},
+			.fabricFreq = 0.0f
+		}
+	);
 }
 
 void Objects::Model::LoadMaterial(DescriptorHeap* descriptorHeap) {
@@ -157,3 +171,5 @@ std::vector<VertexBuffer*>& Objects::Model::GetVertexBuffers() { return m_vertex
 std::vector<IndexBuffer*>& Objects::Model::GetIndexBuffers() { return m_indexBuffers; }
 
 std::vector<DescriptorHandle*>& Objects::Model::GetMaterialHandles() { return m_materialHandles; }
+
+std::vector<MaterialParam>& Objects::Model::GetMaterialParams() { return m_materialParams; }

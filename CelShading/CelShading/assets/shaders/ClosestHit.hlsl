@@ -144,13 +144,23 @@ void ClosestHit(inout RayPayload payload,
 
     // ray cone で推定した LOD を指定してサンプリングする
     float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, uv, lod);
+
+    // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
+    float3 albedo = texColor.rgb;
+    if (g_Material.fabricFreq > 0)
+    {
+        float2 weaveUV = uv * g_Material.fabricFreq;
+        float weave = sin(weaveUV.x * 6.2831853f) * sin(weaveUV.y * 6.2831853f);
+        float weaveFade = saturate(1.0f - lod * 0.25f); // 遠距離では弱める
+        albedo *= 1.0f + weave * 0.06f*weaveFade;
+    }
     
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface;
     surface.WorldPos = WorldRayOrigin() + WorldRayDirection() * RayTCurrent();
     surface.Normal = normal;
     surface.ViewDir = -WorldRayDirection();
-    surface.Albedo = texColor.rgb;
+    surface.Albedo = albedo;
     surface.Material = g_Material;
 
     // １．環境光(ベースとなる最低限の明るさ)を1回だけ計算

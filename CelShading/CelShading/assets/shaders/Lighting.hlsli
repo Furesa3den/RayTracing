@@ -110,16 +110,26 @@ float3 EvaluateSpotLight(
     // 角度減衰
     float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
     
-    // 鏡面ハイライト
+    // 1．Wrap Diffuse(陰影の境界を柔らかくする)
+    float rawNdotL = dot(surface.Normal, L);
+    float wrap = surface.Material.wrap;
+    float wrappedNdotL = saturate((rawNdotL + wrap) / (1.0f + wrap));
+    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * wrappedNdotL;
+
+    // 2．鏡面ハイライト(Blinn-Phong)
     float3 H = normalize(L + surface.ViewDir);
     float NdotH = max(dot(surface.Normal, H), 0.0f);
-    float shininess = lerp(128.0f, 4.0f, surface.Material.roughness);
+    float smoothness = 1.0f - surface.Material.roughness;
+    float shininess = lerp(4.0f, 128.0f, smoothness * smoothness);
     float3 specColor = lerp(float3(1.0f, 1.0f, 1.0f), surface.Albedo, surface.Material.metallic);
-    float3 specular = specColor * pow(NdotH, shininess) * surface.Material.specularScale;
-
-    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * NdotL;
+    float3 specular = specColor * pow(NdotH, shininess) * surface.Material.specularScale * NdotL;
     
-    return (diffuse + specular) * light.Color * light.Intensity * distAtten * spotAtten;
+    // 3．Sheen(輪郭・しわの起毛光沢：浅い角度ほど強く光る)
+    float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
+    float sheenFactor = pow(1.0f - NdotV, 3.5f) * surface.Material.sheen * wrappedNdotL;
+    float3 sheen = surface.Material.sheenColor * sheenFactor;
+    
+    return (diffuse + specular + sheen) * light.Color * light.Intensity * distAtten * spotAtten;
 }
 
 #endif

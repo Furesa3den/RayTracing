@@ -2,29 +2,46 @@
 
 namespace Objects::Models
 {
-	void Alicia::CreateTLAS(
-		D3D12_RAYTRACING_INSTANCE_DESC* instanceDescs,
-		UINT meshBase,
-		const std::vector<ComPtr<ID3D12Resource>>& blas)
+	Alicia::Alicia()
+		: Model(L"assets/models/Alicia/Alicia_solid_Unity.FBX", false, true)
 	{
-		for (UINT i = 0; i < static_cast<UINT>(m_meshes.size()); i++)
+		for (size_t i = 0; i < m_meshes.size(); i++)
 		{
-			const UINT g = meshBase + i; // 通し番号
-			auto& inst = instanceDescs[g];
-			memset(&inst, 0, sizeof(inst));
-			// 単位行列 + X 方向の平行移動（行優先 3x4）
-			for (int i = 0; i < 3; i++)
+			// 例: テクスチャ名やメッシュ番号で服とそれ以外を分ける
+			const auto& texName = m_meshes[i].DiffuseMap;
+			bool isSkinOrHair = (
+				texName.find(L"face") != std::wstring::npos
+				|| texName.find(L"body") != std::wstring::npos
+				|| texName.find(L"hair") != std::wstring::npos
+				|| texName.find(L"eye") != std::wstring::npos);
+
+			if (isSkinOrHair)
 			{
-				for (int k = 0; k < 4; k++)
-				{
-					inst.Transform[i][k] = m_transform[i][k];
-				}
+				m_materialParams[i] = {
+					.emissive = {0.0f, 0.0f, 0.0f},
+					.roughness = 0.65f,
+					.metallic = 0.0f,
+					.specularScale = 0.15f,
+					.sheen = 0.0f,
+					.wrap = 0.15f,
+					.sheenColor = {0.0f, 0.0f, 0.0f},
+					.fabricFreq = 0.0f
+				};
 			}
-			inst.InstanceID = i; // モデル内メッシュ番号（デバッグ色を両モデルで揃える）
-			inst.InstanceMask = 0xFF;
-			inst.InstanceContributionToHitGroupIndex = g; // ヒットグループレコードは通し番号で参照
-			inst.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_NONE;
-			inst.AccelerationStructure = blas[g]->GetGPUVirtualAddress();
+			else
+			{
+				// 服の布質感
+				m_materialParams[i] = {
+					.emissive = {0.0f, 0.0f, 0.0f},
+					.roughness = 0.85f,
+					.metallic = 0.0f,
+					.specularScale = 0.08f,
+					.sheen = 0.65f,
+					.wrap = 0.30f,
+					.sheenColor = {1.0f, 0.98f, 0.95f},
+					.fabricFreq = 350.0f
+				};
+			}
 		}
 	}
 }
