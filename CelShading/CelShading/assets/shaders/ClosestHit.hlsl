@@ -150,7 +150,7 @@ void ClosestHit(inout RayPayload payload,
     if (g_Material.fabricFreq > 0)
     {
         float2 weaveUV = uv * g_Material.fabricFreq;
-        float weave = sin(weaveUV.x * 6.2831853f) * sin(weaveUV.y * 6.2831853f);
+        float weave = sin(weaveUV.x * TWO_PI) * sin(weaveUV.y * TWO_PI);
         float weaveFade = saturate(1.0f - lod * 0.25f); // 遠距離では弱める
         albedo *= 1.0f + weave * 0.06f*weaveFade;
     }

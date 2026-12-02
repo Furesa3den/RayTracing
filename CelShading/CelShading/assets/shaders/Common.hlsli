@@ -1,6 +1,9 @@
 #ifndef COMMON_HLSLI
 #define COMMON_HLSLI
 
+static const float PI = 3.14159265f;
+static const float TWO_PI = 6.28318530f;
+
 // 平行光源データ
 struct DirectionalLight
 {
