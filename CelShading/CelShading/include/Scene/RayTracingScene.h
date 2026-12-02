@@ -2,7 +2,6 @@
 #include "Scene/Scene.h"
 #include "Core/Engine.h"
 #include "Objects/Objects.h"
-#include "Graphics/SharedStruct.h"
 #include "Graphics/ConstantBuffer.h"
 #include "Graphics/DescriptorHeap.h"
 #include "Core/ComPtr.h"
@@ -16,8 +15,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 struct DirectionalLightCB
 {
-	XMFLOAT3 direction;
-	float intensity;
+	XMFLOAT3 direction; // ライトの方向(正規化済み)
+	float intensity; // ライトの強度
 	XMFLOAT3 color;
 	float padding;
 };
@@ -26,11 +25,11 @@ struct SpotLightCB
 {
 	XMFLOAT3 position;
 	float range;
-	XMFLOAT3 direction;
+	XMFLOAT3 direction; // ライトの方向(正規化済み)
 	float innerCos;
 	XMFLOAT3 color;
 	float outerCos;
-	float intensity;
+	float intensity; // ライトの強度
 	XMFLOAT3 padding;
 };
 
@@ -38,7 +37,7 @@ struct alignas(256) RayTracingCB {
 	XMMATRIX ViewInv; // ビュー逆行列
 	XMMATRIX ProjInv; // プロジェクション逆行列
 	DirectionalLightCB DirLight;
-	SpotLightCB SpotLight;
+	SpotLightCB SpotLight[3];
 	XMFLOAT3 AmbientColor;
 	float Padding;
 };
@@ -69,6 +68,10 @@ private:
     // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
     ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
     Objects::Camera* m_camera;
+
+    // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
+    DirectionalLightCB m_dirLightCB;
+    SpotLightCB m_spotLightCB[3];
 
     // ── アクセラレーション構造 ────────────────────────────────────────────────
     // BLAS: メッシュ1本ごとに1つ

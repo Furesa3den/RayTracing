@@ -143,6 +143,12 @@
     <ClInclude Include="include\Objects\Camera.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="include\Core\Math.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Graphics\Material.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CelShading.rc">
@@ -159,5 +165,6 @@
     <None Include="assets\shaders\Miss.hlsl" />
     <None Include="assets\shaders\ClosestHit.hlsl" />
     <None Include="assets\shaders\Lighting.hlsli" />
+    <None Include="assets\shaders\Common.hlsli" />
   </ItemGroup>
 </Project>

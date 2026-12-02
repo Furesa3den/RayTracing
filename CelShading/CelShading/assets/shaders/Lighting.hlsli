@@ -1,6 +1,8 @@
 #ifndef LIGHTING_HLSLI
 #define LIGHTING_HLSLI
 
+#include "Common.hlsli"
+
 // シェーディングに必要なヒット地点の表面情報
 struct SurfaceInfo
 {
@@ -30,12 +32,6 @@ struct SpotLight
     float OuterCos;     // 外側角度のcos値
     float Intensity;    // 光の強さ
     float3 Padding;
-};
-
-// シャドウレイ用ペイロード
-struct ShadowPayload
-{
-    bool isShadowed;
 };
 
 // 共通のシャドウレイ発射関数
@@ -80,7 +76,7 @@ float3 EvaluateDirectionalLight(
 {
     if (light.Intensity <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
 
-    float3 toLight = normalize(-light.Direction);
+    float3 toLight = -light.Direction;
     float NdotL = max(dot(surface.Normal, toLight), 0.0f);
 
     // 面の裏側なら早期リターン
@@ -117,7 +113,7 @@ float3 EvaluateSpotLight(
     // 面の裏側なら早期リターン
     if (NdotL <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
 
-    float theta = dot(-L, normalize(light.Direction));
+    float theta = dot(-L, light.Direction);
     // 照射角外なら早期リターン
     if (theta < light.OuterCos) { return float3(0.0f, 0.0f, 0.0f); }
 

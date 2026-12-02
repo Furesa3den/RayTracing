@@ -210,6 +210,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Core\App.h" />
+    <ClInclude Include="include\Core\Math.h" />
+    <ClInclude Include="include\Graphics\Material.h" />
     <ClInclude Include="include\Objects\AssimpLoader.h" />
     <ClInclude Include="include\Core\ComPtr.h" />
     <ClInclude Include="include\Graphics\ConstantBuffer.h" />
@@ -258,6 +260,7 @@
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="assets\shaders\Common.hlsli" />
     <None Include="assets\shaders\Lighting.hlsli">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>

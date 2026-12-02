@@ -1,5 +1,6 @@
 #include "Scene/RayTracingScene.h"
 #include "Core/App.h"
+#include "Core/Math.h"
 #include "Objects/AssimpLoader.h"
 #include <d3dx12.h>
 #include <DirectXMath.h>
@@ -78,6 +79,45 @@ bool RayTracingScene::Init()
     float fov = XMConvertToRadians(60.0f);
     float aspect = static_cast<float>(WINDOW_WIDTH) / static_cast<float>(WINDOW_HEIGHT);
     m_camera = new Objects::Camera(eyePos, targetPos, upward, fov, aspect);
+
+    // ── ライトセットアップ ──────────────────────────────────────────────────────
+    m_dirLightCB = DirectionalLightCB{
+	    // 光の進行方向。左上手前から照らす平行光源
+	    .direction = NormalizeFloat3(0.577f, -0.577f, -0.577f),
+	    .intensity = 0.0f,
+	    .color = {1.0f, 1.0f, 1.0f},
+	    .padding = 1.0f
+    };
+    m_spotLightCB[0] = SpotLightCB{
+	    .position = {0.0f, 150.0f, 50.0f},
+	    .range = 1000.0f,
+	    .direction = NormalizeFloat3(0.0f, -50.0f, -50.0f),
+	    .innerCos = cosf(XMConvertToRadians(60.0f)),
+	    .color = {1.0f, 1.0f, 1.0f},
+	    .outerCos = cosf(XMConvertToRadians(75.0f)),
+	    .intensity = 0.7f,
+	    .padding = {1.0f, 1.0f, 1.0f}
+    };
+    m_spotLightCB[1] = SpotLightCB{
+	    .position = {100.0f, 20.0f, 30.0f},
+	    .range = 1000.0f,
+	    .direction = NormalizeFloat3(-100.0f, 50.0f, -50.0f),
+	    .innerCos = cosf(XMConvertToRadians(30.0f)),
+	    .color = {1.0f, 0.0f, 0.0f},
+	    .outerCos = cosf(XMConvertToRadians(55.0f)),
+	    .intensity = 0.7f,
+	    .padding = {1.0f, 1.0f, 1.0f}
+    };
+    m_spotLightCB[2] = SpotLightCB{
+	    .position = {-100.0f, 20.0f, 30.0f},
+	    .range = 1000.0f,
+	    .direction = NormalizeFloat3(100.0f, 50.0f, -50.0f),
+	    .innerCos = cosf(XMConvertToRadians(30.0f)),
+	    .color = {0.0f, 0.0f, 1.0f},
+	    .outerCos = cosf(XMConvertToRadians(55.0f)),
+	    .intensity = 0.7f,
+	    .padding = {1.0f, 1.0f, 1.0f}
+    };
 
     // ── 定数バッファ ────────────────────────────────────────────────────────
     for (size_t i = 0; i < Engine::FRAME_BUFFER_COUNT; i++) {
@@ -251,24 +291,11 @@ void RayTracingScene::Update()
     auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
 	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
-	cb->DirLight = DirectionalLightCB{
-		// 光の進行方向。左上手前から照らす平行光源
-		.direction = {0.577f, -0.577f, -0.577f},
-		.intensity = 0.4f,
-		.color = {1.0f, 1.0f, 1.0f},
-		.padding = 1.0f
-	};
-	cb->SpotLight = SpotLightCB{
-		// スポットライト
-		.position = {0.0f, 200.0f, 50.0f},
-		.range = 300.0f,
-		.direction = {-0.4f, -1.0f, -0.577f},
-		.innerCos = cosf(XMConvertToRadians(20.0f)),
-		.color = {1.0f, 1.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(45.0f)),
-		.intensity = 1.5f,
-		.padding = {1.0f, 1.0f, 1.0f}
-	};
+	cb->DirLight = m_dirLightCB;
+	for (int i = 0; i < 3; i++)
+	{
+		cb->SpotLight[i] = m_spotLightCB[i];
+	}
 	cb->AmbientColor = {0.1f, 0.1f, 0.1f};
     cb->Padding = 0.0f;
 }
@@ -443,8 +470,10 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     // ── DXIL ライブラリ（シェーダーごとに1つ） ────────────────────────────
     D3D12_EXPORT_DESC rgExport = { kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE };
-    D3D12_EXPORT_DESC msExport = { kMissName,   nullptr, D3D12_EXPORT_FLAG_NONE };
-    D3D12_EXPORT_DESC sdwmsExport = {kShadowMissName, nullptr, D3D12_EXPORT_FLAG_NONE};
+    D3D12_EXPORT_DESC msExports[] = {
+	    {kMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
+	    {kShadowMissName, nullptr, D3D12_EXPORT_FLAG_NONE}
+    };
     D3D12_EXPORT_DESC chExport = { kCHitName,   nullptr, D3D12_EXPORT_FLAG_NONE };
 
     D3D12_DXIL_LIBRARY_DESC rgLib = {};
@@ -454,13 +483,8 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     D3D12_DXIL_LIBRARY_DESC msLib = {};
     msLib.DXILLibrary = { missBytes.data(), missBytes.size() };
-    msLib.NumExports  = 1;
-    msLib.pExports    = &msExport;
-
-    D3D12_DXIL_LIBRARY_DESC sdwmsLib = {};
-    sdwmsLib.DXILLibrary = {missBytes.data(), missBytes.size()};
-    sdwmsLib.NumExports = 1;
-    sdwmsLib.pExports = &sdwmsExport;
+    msLib.NumExports = _countof(msExports);
+    msLib.pExports = msExports;
 
     D3D12_DXIL_LIBRARY_DESC chLib = {};
     chLib.DXILLibrary = { chitBytes.data(), chitBytes.size() };
@@ -469,8 +493,7 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &rgLib });
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &msLib });
-    subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &sdwmsLib});
-    subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &chLib });
+    subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &chLib});
 
     // ── ヒットグループ（ClosestHit をまとめる） ────────────────────────────
     D3D12_HIT_GROUP_DESC hitGroup = {};

@@ -5,18 +5,7 @@
 //  バリセントリクスで UV と法線を補間してテクスチャ付きの拡散照明を計算する。
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include "Lighting.hlsli"
-
-// ── グローバルルートシグネチャ ─────────────────────────────────────────────
-cbuffer RayTracingCB : register(b0)
-{
-    float4x4 g_ViewInv;
-    float4x4 g_ProjInv;
-    DirectionalLight g_DirLight;
-    SpotLight g_spotLight;
-    float3 g_AmbientColor;
-    float    g_Padding;
-};
+#include "Common.hlsli"
 
 // CPU 側 Vertex 構造体（60 byte）と同じレイアウト
 struct Vertex
@@ -35,11 +24,6 @@ Texture2D                g_DiffuseTex : register(t1, space1);
 StructuredBuffer<Vertex> g_Vertices   : register(t2, space1);
 ByteAddressBuffer        g_Indices    : register(t3, space1);
 SamplerState             g_Sampler    : register(s0, space1);
-
-struct RayPayload
-{
-    float4 Color;
-};
 
 // ── 診断用の表示切り替え ─────────────────────────────────────────────────────
 //   0: 通常表示
@@ -172,7 +156,9 @@ void ClosestHit(inout RayPayload payload,
 
     // ２．各ライトの寄与を加算
     finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
-    finalColor += EvaluateSpotLight(surface, g_spotLight, g_Scene);
+    finalColor += EvaluateSpotLight(surface, g_spotLight[0], g_Scene);
+    finalColor += EvaluateSpotLight(surface, g_spotLight[1], g_Scene);
+    finalColor += EvaluateSpotLight(surface, g_spotLight[2], g_Scene);
 
     payload.Color = float4(finalColor, 1.0f);
 }
