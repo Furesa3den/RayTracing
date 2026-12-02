@@ -47,6 +47,7 @@ cbuffer RayTracingCB : register(b0)
 struct RayPayload
 {
     float4 Color;
+    uint Depth; // 現在の再帰深度
 };
 
 

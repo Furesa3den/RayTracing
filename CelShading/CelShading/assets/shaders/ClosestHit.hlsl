@@ -154,13 +154,49 @@ void ClosestHit(inout RayPayload payload,
     surface.Material = g_Material;
 
     // １．環境光(ベースとなる最低限の明るさ)を1回だけ計算
-    float3 finalColor = surface.Albedo * g_AmbientColor;
+    float3 finalColor = surface.Albedo * g_AmbientColor + surface.Material.emissive;
 
     // ２．各ライトの寄与を加算
     finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
     finalColor += EvaluateSpotLight(surface, g_spotLight[0], g_Scene);
     finalColor += EvaluateSpotLight(surface, g_spotLight[1], g_Scene);
     finalColor += EvaluateSpotLight(surface, g_spotLight[2], g_Scene);
+
+    // ３．鏡面反射レイ
+    const uint MAX_REFLECTION_DEPTH = 1; // 1回反射
+    float smoothness = saturate(1.0f - g_Material.roughness);
+    float reflectStrength = smoothness * smoothness * g_Material.specularScale;
+
+    if (payload.Depth < MAX_REFLECTION_DEPTH && reflectStrength > 0.02f)
+    {
+    	// フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
+        float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), surface.Albedo, g_Material.metallic);
+        float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
+        float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, 5.0f);
+
+        // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度に確保)
+        RayDesc reflRay;
+        reflRay.Origin = surface.WorldPos + normal * 0.05f;
+        reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
+        reflRay.TMin = 0.001f;
+        reflRay.TMax = 10000.0f;
+
+        RayPayload reflPayload;
+        reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
+        reflPayload.Depth = payload.Depth + 1;
+
+        TraceRay(
+        	g_Scene,
+        	RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
+        	0xFF,
+        	0,
+        	1,
+        	0,
+        	reflRay,
+        	reflPayload);
+        
+        finalColor += reflPayload.Color.rgb * fresnel * reflectStrength;
+    }
 
     payload.Color = float4(finalColor, 1.0f);
 }

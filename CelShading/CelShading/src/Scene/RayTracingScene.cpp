@@ -511,13 +511,13 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     // ── シェーダーコンフィグ（ペイロード・バリセントリクスのサイズ） ────────
     D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {};
-    shaderConfig.MaxPayloadSizeInBytes   = 4 * sizeof(float); // float4 color
-    shaderConfig.MaxAttributeSizeInBytes = 2 * sizeof(float); // barycentrics
+    shaderConfig.MaxPayloadSizeInBytes = 4 * sizeof(float) + sizeof(uint32_t);
+    shaderConfig.MaxAttributeSizeInBytes = 2 * sizeof(float);
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_SHADER_CONFIG, &shaderConfig });
 
     // ── パイプラインコンフィグ（最大再帰深度） ─────────────────────────────
     D3D12_RAYTRACING_PIPELINE_CONFIG pipelineConfig = {};
-    pipelineConfig.MaxTraceRecursionDepth = 2;
+    pipelineConfig.MaxTraceRecursionDepth = 3; // 最大再帰回数
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_PIPELINE_CONFIG, &pipelineConfig });
 
     // ── グローバルルートシグネチャ ─────────────────────────────────────────
@@ -773,18 +773,18 @@ bool RayTracingScene::BuildShaderTable()
             {
 	            mat = {
 		            .emissive = {0.0f, 0.0f, 0.0f},
-		            .roughness = 0.95f,
+		            .roughness = 0.0f,
 		            .metallic = 0.0f,
-		            .specularScale = 0.05f
+		            .specularScale = 0.00f
 	            };
             }
             else
             {
 	            mat = {
 		            .emissive = {0.0f, 0.0f, 0.0f},
-		            .roughness = 0.25f,
-		            .metallic = 0.3f,
-		            .specularScale = 0.8f
+		            .roughness = 0.15f,
+		            .metallic = 0.5f,
+		            .specularScale = 1.0f
 	            };
             }
             memcpy(pRecord + kShaderIdentifierSize + sizeof(texHandle), &mat, sizeof(mat));

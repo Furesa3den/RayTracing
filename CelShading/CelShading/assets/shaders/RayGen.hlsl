@@ -38,6 +38,7 @@ void RayGen()
 
     RayPayload payload;
     payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    payload.Depth = 0;
 
     // 背面カリング: レイに対して裏向きの三角形を無視する。
     // このモデルには、外側の面とは別に、裏返した内張りの面（スカートのチェック柄など）がある。
