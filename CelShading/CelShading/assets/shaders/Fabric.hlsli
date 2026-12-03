@@ -5,17 +5,17 @@
 
 // ── 織り目（Weave）ディテール ─────────────────────────────────────────────
 static const float WEAVE_FADE_END_LOD = 4.0f; // 織り目が完全に消える LOD 値（モアレ防止）
-static const float WEAVE_BUMP_STRENGTH = 0.22f; // 織り目による法線凹凸の強さ (目安: 0.15～0.35)
-static const float WEAVE_ALBEDO_AMP = 0.03f; // 織り目によるアルベド明暗の変化幅 (±3%)
+static const float WEAVE_BUMP_STRENGTH = 0.10f; // 織り目による法線凹凸の強さ (目安: 0.15～0.35)
+static const float WEAVE_ALBEDO_AMP = 0.01f; // 織り目によるアルベド明暗の変化幅
 
 // ── 厚塗りテクスチャの影緩和（デライト） ──────────────────────────────────
-static const float DELIGHT_GAMMA = 0.75f; // 暗部を持ち上げるガンマ値 (<1.0 で影を和らげる)
-static const float DELIGHT_BLEND = 0.45f; // 元の色と影緩和後の色のブレンド率
+static const float DELIGHT_GAMMA = 0.88f; // 暗部を持ち上げるガンマ値 (<1.0 で影を和らげる)
+static const float DELIGHT_BLEND = 0.15f; // 元の色と影緩和後の色のブレンド率
 
 // ── 起毛の輪郭光沢（Sheen） ───────────────────────────────────────────────
-static const float SHEEN_RIM_POWER = 2.5f; // 輪郭光沢の鋭さ（大きいほど縁だけに細く光る）
+static const float SHEEN_RIM_POWER = 4.0f; // 輪郭光沢の鋭さ（大きいほど縁だけに細く光る）
 static const float SHEEN_DARK_BASE = 0.25f; // 影側でも残す起毛光沢の最低割合 (0.25～1.0)
-static const float SHEEN_ALBEDO_LIFT = 0.25f; // 生地色を起毛光沢に混ぜる際の明るさ底上げ
+static const float SHEEN_ALBEDO_LIFT = 0.05f; // 生地色を起毛光沢に混ぜる際の明るさ底上げ
 static const float SHEEN_TINT_BLEND = 0.50f; // sheenColor と生地色の混合比率
 static const float AMBIENT_SHEEN_POWER = 3.0f; // 環境光による輪郭光沢の鋭さ
 static const float AMBIENT_SHEEN_SCALE = 0.35f; // 環境光による起毛光沢の強度係数
@@ -72,6 +72,40 @@ void ApplyFabricDetail(
 float ComputeWrapDiffuse(float rawNdotL, float wrap)
 {
     return saturate((rawNdotL + wrap) / (1.0f + wrap));
+}
+
+// 簡易Oren-Nayar(オレン・ネイヤー)とWrapDiffuseを合成した拡散反射係数
+// マットな質感の反射表現
+float ComputeOrenNayarDiffuse(
+	float3 normal,
+	float3 lightDir,
+	float3 viewDir,
+	float roughness,
+	float wrap)
+{
+    float sigma2 = roughness * roughness;
+    float A = 1.0f - 0.5f * (sigma2 / (sigma2 + 0.33f));
+    float B = 0.45f * (sigma2 / (sigma2 + 0.09f));
+
+    float rawNdotL = dot(normal, lightDir);
+    float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
+    float NdotL = saturate(rawNdotL);
+    float NdotV = saturate(dot(normal, viewDir));
+
+    // 光と視線の法線に対する水平成分の内積
+    float3 lProj = lightDir - normal * NdotL;
+    float3 vProj = viewDir - normal * NdotV;
+    float cosPhi = dot(lProj, vProj) * rsqrt(max(dot(lProj, lProj) * dot(vProj, vProj), EPSILON));
+
+    float cosAlpha = min(NdotL, NdotV);
+    float cosBeta = max(NdotL, NdotV);
+    float sinAlpha = sqrt(max(0.0f, 1.0f - cosAlpha * cosAlpha));
+    float sinBeta = sqrt(max(0.0f, 1.0f - cosBeta * cosBeta));
+
+    // NdotL / max(cosBeta, 0.05f)は必ず0.0～1.0に収まるため輪郭で発散しない
+    float ndotTanBeta = sinBeta * (NdotL / max(cosBeta, 0.05f));
+	
+    return A * wrappedNdotL + B * max(0.0f, cosPhi) * sinAlpha * ndotTanBeta;
 }
 
 // 直接光による布の起毛光沢

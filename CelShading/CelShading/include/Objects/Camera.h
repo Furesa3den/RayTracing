@@ -45,7 +45,7 @@ namespace Objects
 		float m_distance = 0.0f;
 		float m_yaw = 0.0f;
 		float m_pitch = 0.0f;
-		const float m_minDistance = 0.0f;
+		const float m_minDistance = 0.0001f;
 		const float m_maxDistance = 100000.0f;
 	};
 }

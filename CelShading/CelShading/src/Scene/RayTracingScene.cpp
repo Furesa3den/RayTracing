@@ -97,7 +97,7 @@ bool RayTracingScene::Init()
 	    .direction = NormalizeFloat3(0.0f, -50.0f, -50.0f),
 	    .innerCos = cosf(XMConvertToRadians(60.0f)),
 	    .color = {1.0f, 1.0f, 1.0f},
-	    .outerCos = cosf(XMConvertToRadians(75.0f)),
+	    .outerCos = cosf(XMConvertToRadians(60.0f)),
 	    .intensity = 0.7f,
 	    .padding = {1.0f, 1.0f, 1.0f}
     };
@@ -292,7 +292,7 @@ void RayTracingScene::Update()
 	float wheel = input.GetMouseWheel();
 	if (wheel != 0.0f)
 	{
-		m_camera->Zoom(-wheel);
+		m_camera->Zoom(-wheel * 3.0f);
 	}
 
 	if (input.IsMouseDown(MouseButton::Left))
@@ -305,8 +305,6 @@ void RayTracingScene::Update()
 		}
 	}
 
-	
-
 	auto currentIndex = g_Engine->CurrentBackBufferIndex();
     auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
@@ -316,7 +314,7 @@ void RayTracingScene::Update()
 	{
 		cb->SpotLight[i] = m_spotLightCB[i];
 	}
-	cb->AmbientColor = {0.2f, 0.2f, 0.2f};
+	cb->AmbientColor = {0.1f, 0.1f, 0.1f};
     cb->Padding = 0.0f;
 }
 

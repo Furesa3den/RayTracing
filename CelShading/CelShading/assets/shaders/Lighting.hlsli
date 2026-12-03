@@ -59,7 +59,7 @@ float3 EvaluateDirectionalLight(
     float NdotL = max(dot(surface.Normal, toLight), 0.0f);
 
     // 面の裏側なら早期リターン
-	if (NdotL <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+	//if (NdotL <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
 
     // 平行光源は無限遠にあるが目、Tmaxに十分大きな値を指定する
     if (TraceShadowRay(scene, surface.WorldPos, surface.Normal, toLight, 10000.0f))
@@ -112,10 +112,12 @@ float3 EvaluateSpotLight(
     // 角度減衰
     float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
     
-    // 3．Wrap Diffuse(陰影の境界を柔らかくする)
+    // 3．Wrap Diffuse + Oren-Nayar
+    // 陰影の境界を柔らかくする，輪郭で発散しない
     float NdotL = max(rawNdotL, 0.0f);
     float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
-    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * wrappedNdotL;
+    float diffuseTerm = ComputeOrenNayarDiffuse(surface.Normal, L, surface.ViewDir, surface.Material.roughness, wrap);
+    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * diffuseTerm;
 
     // 4．鏡面ハイライト(Blinn-Phong)
     float3 H = normalize(L + surface.ViewDir);
@@ -123,7 +125,8 @@ float3 EvaluateSpotLight(
     float smoothness = 1.0f - surface.Material.roughness;
     float shininess = lerp(4.0f, 128.0f, smoothness * smoothness);
     float3 specColor = lerp(float3(1.0f, 1.0f, 1.0f), surface.Albedo, surface.Material.metallic);
-    float3 specular = specColor * pow(NdotH, shininess) * surface.Material.specularScale * NdotL;
+    float specNorm = (shininess + 8.0f) / (8.0f * PI);
+	float3 specular = specColor * pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * NdotL;
     
     // 5．Sheen(輪郭・しわの起毛光沢：浅い角度ほど強く光る)
     float3 sheen = EvaluateFabricSheen(

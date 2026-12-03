@@ -12,6 +12,12 @@
 
 
 namespace Objects {
+	struct MeshConfig
+	{
+		const wchar_t* texPath;
+		MaterialParam material;
+	};
+
 	class Model : public Object
 	{
 	public:
