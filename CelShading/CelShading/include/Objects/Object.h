@@ -14,6 +14,7 @@ namespace Objects
 		void SetPosY(float y);
 		void SetPosZ(float z);
 
+		void AddPos(XMFLOAT3 pos);
 		void AddPosX(float x);
 		void AddPosY(float y);
 		void AddPosZ(float z);
@@ -29,10 +30,11 @@ namespace Objects
 		XMFLOAT3 Position();
 
 	protected:
-		float m_transform[3][4] = {
+		float m_transform[4][4] = {
 			{1.0f, 0, 0, 0},
 			{0, 1.0f, 0, 0},
 			{0, 0, 1.0f, 0},
+			{0, 0, 0, 1.0f},
 		};
 	};
 }

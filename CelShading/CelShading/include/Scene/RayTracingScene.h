@@ -68,8 +68,9 @@ private:
     // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
     ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
     Objects::Camera* m_camera;
+    float m_distance = 0.0f;
 
-    // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
+    // ── ライト ─────────────────────────────────────────────────
     DirectionalLightCB m_dirLightCB;
     SpotLightCB m_spotLightCB[3];
 

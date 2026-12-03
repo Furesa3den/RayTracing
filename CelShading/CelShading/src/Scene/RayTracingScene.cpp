@@ -75,7 +75,8 @@ bool RayTracingScene::Init()
     // テクスチャはDXRヒープ生成後にロードするため、ここではモデルデータのみ
 
     // ── カメラセットアップ ──────────────────────────────────────────────────────
-    auto eyePos = XMFLOAT3(0.0f, 10.0f, 80.0f);
+    m_distance = 120.0f;
+    auto eyePos = XMFLOAT3(0.0f, 120.0f, m_distance);
     auto targetPos = XMFLOAT3(0.0f, 120.0f, 0.0f);
     auto upward = XMFLOAT3(0.0f, 1.0f, 0.0f);
     float fov = XMConvertToRadians(60.0f);
@@ -286,8 +287,25 @@ bool RayTracingScene::Init()
 // ─────────────────────────────────────────────────────────────────────────────
 void RayTracingScene::Update()
 {
-	if (m_camera->Position().y < 180.0f)
-		m_camera->AddPosY(1.0f);
+	const auto& input = g_Engine->GetInput();
+
+	float wheel = input.GetMouseWheel();
+	if (wheel != 0.0f)
+	{
+		m_camera->Zoom(-wheel);
+	}
+
+	if (input.IsMouseDown(MouseButton::Left))
+	{
+		MousePos delta = input.GetMouseDelta();
+
+		if (delta.x != 0 || delta.y != 0)
+		{
+			m_camera->Orbit(-delta.x * 0.005f, delta.y * 0.005f);
+		}
+	}
+
+	
 
 	auto currentIndex = g_Engine->CurrentBackBufferIndex();
     auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();

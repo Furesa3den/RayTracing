@@ -4,6 +4,7 @@
 #include <dxgi.h>
 #include <dxgi1_4.h>
 #include "Core/ComPtr.h"
+#include "Core/Input.h"
 
 #pragma comment(lib, "d3d12.lib") // d3d12ライブラリをリンクする
 #pragma comment (lib, "dxgi.lib") // dxgiライブラリをリンクする
@@ -34,11 +35,15 @@ public:
 	bool CopyToRenderTarget(ID3D12Resource* src,
 		D3D12_RESOURCE_STATES srcState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
+	void UpdateInput();
+	void ProcessMessage(UINT msg, WPARAM wp, LPARAM lp);
+
 public: // 外からアクセスしたいのでGetterとして公開するもの
 	ID3D12Device6* Device();
 	ID3D12GraphicsCommandList* CommandList();
 	UINT CurrentBackBufferIndex();
 	ID3D12Resource* GetCurrentRenderTarget(); // 現在のバックバッファリソース（DXRコピー用）
+	const Input& GetInput() const;
 
 private: // DirectX12初期化に使う関数たち
 	bool CreateDevice(); // デバイスを生成
@@ -65,6 +70,8 @@ private: // 描画に使うDirectX12のオブジェクトたち
 	UINT64 m_fenceValue[FRAME_BUFFER_COUNT]; // フェンスの値（ダブルバッファリング用に2個）
 	D3D12_VIEWPORT m_Viewport; // ビューポート
 	D3D12_RECT m_Scissor; // シザー矩形
+
+	Input m_input;
 
 private: // 描画に使うオブジェクトとその生成関数たち
 	bool CreateRenderTarget(); // レンダーターゲットを生成

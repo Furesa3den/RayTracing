@@ -27,6 +27,11 @@ ID3D12Resource* Engine::GetCurrentRenderTarget() {
 	return m_pRenderTargets[m_CurrentBackBufferIndex].Get();
 }
 
+const Input& Engine::GetInput() const
+{
+	return m_input;
+}
+
 #pragma endregion
 
 
@@ -36,6 +41,8 @@ bool Engine::Init(HWND hwnd, UINT windowWidth, UINT windowHeight) {
 	m_FrameBufferWidth = windowWidth;
 	m_FrameBufferHeight = windowHeight;
 	m_hWnd = hwnd;
+
+	m_input.Init(hwnd);
 
 	if (!CreateDevice()) {
 		DebugLog("デバイスの生成に失敗\n");
@@ -190,6 +197,16 @@ bool Engine::CopyToRenderTarget(ID3D12Resource* src, D3D12_RESOURCE_STATES srcSt
 	m_pCommandList->ResourceBarrier(afterCount, after);
 
 	return true;
+}
+
+void Engine::UpdateInput()
+{
+	m_input.Update();
+}
+
+void Engine::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp)
+{
+	m_input.ProcessMessage(msg, wp, lp);
 }
 
 #pragma endregion

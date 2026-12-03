@@ -8,6 +8,12 @@ HWND g_hWnd = NULL;
 
 LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wp, LPARAM lp)
 {
+	// InitWindow()実行中はg_Engineがまだnullptrのため必ずチェックする
+	if (g_Engine != nullptr)
+	{
+		g_Engine->ProcessMessage(msg, wp, lp);
+	}
+
 	switch (msg)
 	{
 	case WM_DESTROY:
@@ -86,6 +92,7 @@ void MainLoop()
 		}
 		else
 		{
+			g_Engine->UpdateInput(); // 入力状態を更新
 			g_Scene->Update(); // 更新処理
 			g_Engine->BeginRender(); // レンダリング開始
 			g_Scene->Draw(); // 描画処理

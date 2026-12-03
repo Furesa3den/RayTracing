@@ -20,6 +20,13 @@ namespace Objects
 	void Object::SetPosY(float y) { m_transform[1][3] = y; }
 	void Object::SetPosZ(float z) { m_transform[2][3] = z; }
 
+	void Object::AddPos(XMFLOAT3 pos)
+	{
+		m_transform[0][3] += pos.x;
+		m_transform[1][3] += pos.y;
+		m_transform[2][3] += pos.z;
+	}
+
 	void Object::AddPosX(float x) { m_transform[0][3] += x; }
 	void Object::AddPosY(float y) { m_transform[1][3] += y; }
 	void Object::AddPosZ(float z) { m_transform[2][3] += z; }
