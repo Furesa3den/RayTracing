@@ -6,43 +6,74 @@
 
 namespace Objects::Models
 {
+	namespace
+	{
+		constexpr MaterialParam kMatStageMain = {
+			.emissive = {0.0f, 0.0f, 0.0f},
+			.roughness = 0.15f,
+			.metallic = 0.5f,
+			.specularScale = 1.0f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = {0.0f, 0.0f, 0.0f},
+			.fabricFreq = 0.0f
+		};
+
+		constexpr MaterialParam kMatStickLight = {
+			.emissive = {0.1f, 0.5f, 0.1f},
+			.roughness = 0.15f,
+			.metallic = 0.3f,
+			.specularScale = 0.1f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = {0.0f, 0.0f, 0.0f},
+			.fabricFreq = 0.0f
+		};
+
+		constexpr MaterialParam kMatScreen = {
+			.emissive = {0.2f, 0.3f, 0.0f},
+			.roughness = 0.15f,
+			.metallic = 0.3f,
+			.specularScale = 0.1f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = {0.0f, 0.0f, 0.0f},
+			.fabricFreq = 0.0f
+		};
+
+		constexpr MaterialParam kMatStageLight = {
+			.emissive = {0.0f, 1.0f, 1.0f},
+			.roughness = 0.15f,
+			.metallic = 0.3f,
+			.specularScale = 0.1f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = {0.0f, 0.0f, 0.0f},
+			.fabricFreq = 0.0f
+		};
+
+
+		constexpr MeshConfig kMeshConfig[] = {
+			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageMain},
+			{L"assets/models/LiveStage/Texture/Tex_C01_ScreenBack.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_C03_ScreenFront02.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_B_StickLight.jpg", kMatStickLight},
+			{L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight},
+			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight},
+		};
+	}
+
+
 	LiveStage::LiveStage()
 		: Model(L"assets/models/LiveStage/LiveStage.fbx", false, true)
 	{
-		for (size_t i = 0; i < m_materialParams.size(); i++)
+		for (int i = 0; i < std::size(kMeshConfig); i++)
 		{
-			// 例: テクスチャ名やメッシュ番号で服とそれ以外を分ける
-			const auto& texName = m_meshes[i].DiffuseMap;
-			bool isScreen = (
-				texName.find(L"Screen") != std::wstring::npos);
-
-			if (isScreen)
-			{
-				m_materialParams[i] = {
-					.emissive = {1.0f, 1.0f, 1.0f},
-					.roughness = 0.15f,
-					.metallic = 0.5f,
-					.specularScale = 0.3f,
-					.sheen = 0.0f,
-					.wrap = 0.0f,
-					.sheenColor = {0.0f, 0.0f, 0.0f},
-					.fabricFreq = 0.0f
-				};
-			}
-			else
-			{
-				// ステージ全体の基本質感（床・金属パーツなど）
-				m_materialParams[i] = {
-					.emissive = {0.0f, 0.0f, 0.0f},
-					.roughness = 0.15f,
-					.metallic = 0.5f,
-					.specularScale = 1.0f,
-					.sheen = 0.0f,
-					.wrap = 0.0f,
-					.sheenColor = {0.0f, 0.0f, 0.0f},
-					.fabricFreq = 0.0f
-				};
-			}
+			m_materialParams[i] = kMeshConfig[i].material;
 		}
 	}
 
@@ -54,21 +85,9 @@ namespace Objects::Models
 	{
 		auto device = g_Engine->Device();
 
-		std::wstring texPath[] = {
-			L"assets/models/LiveStage/Texture/Tex_LiveStage_A_Main.jpg",
-			L"assets/models/empty.png",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-			L"assets/models/LiveStage/Texture/",
-		};
-
-		for (size_t i = 0; i < m_meshes.size(); i++) {
-			auto mainTex = Texture2D::Get(texPath[i]);
+		for (size_t i = 0; i < m_meshes.size(); i++)
+		{
+			auto mainTex = Texture2D::Get(kMeshConfig[i].texPath);
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
 			cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;
