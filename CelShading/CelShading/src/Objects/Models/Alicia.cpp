@@ -39,7 +39,7 @@ namespace Objects::Models
 					.sheen = 0.65f,
 					.wrap = 0.30f,
 					.sheenColor = {1.0f, 0.98f, 0.95f},
-					.fabricFreq = 350.0f
+					.fabricFreq = 250.0f
 				};
 			}
 		}

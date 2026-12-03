@@ -4,6 +4,11 @@
 static const float PI = 3.14159265f;
 static const float TWO_PI = 6.28318530f;
 
+// 汎用計算・安全ガード用定数
+static const float EPSILON = 1e-6f; // ゼロベクトル判定などの微小値
+static const float UP_AXIS_THRESHOLD = 0.99f; // 接線フォールバック時の法線Y軸判定
+static const float POW_MIN_EPSILON = 1e-4f; // pow(0)によるNaN防止の下限値
+
 // 平行光源データ
 struct DirectionalLight
 {

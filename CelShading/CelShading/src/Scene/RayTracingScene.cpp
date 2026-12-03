@@ -75,7 +75,7 @@ bool RayTracingScene::Init()
     // テクスチャはDXRヒープ生成後にロードするため、ここではモデルデータのみ
 
     // ── カメラセットアップ ──────────────────────────────────────────────────────
-    auto eyePos = XMFLOAT3(0.0f, 10.0f, 250.0f);
+    auto eyePos = XMFLOAT3(0.0f, 10.0f, 80.0f);
     auto targetPos = XMFLOAT3(0.0f, 120.0f, 0.0f);
     auto upward = XMFLOAT3(0.0f, 1.0f, 0.0f);
     float fov = XMConvertToRadians(60.0f);
@@ -298,7 +298,7 @@ void RayTracingScene::Update()
 	{
 		cb->SpotLight[i] = m_spotLightCB[i];
 	}
-	cb->AmbientColor = {0.1f, 0.1f, 0.1f};
+	cb->AmbientColor = {0.2f, 0.2f, 0.2f};
     cb->Padding = 0.0f;
 }
 

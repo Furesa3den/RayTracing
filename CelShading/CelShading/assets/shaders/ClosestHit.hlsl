@@ -64,6 +64,7 @@ void ClosestHit(inout RayPayload payload,
 
     float2 uv           = v0.UV * bary.x + v1.UV * bary.y + v2.UV * bary.z;
     float3 objectNormal = v0.Normal * bary.x + v1.Normal * bary.y + v2.Normal * bary.z;
+    float3 objectTangent = v0.Tangent * bary.x + v1.Tangent * bary.y + v2.Tangent * bary.z;
 
     // ── テクスチャ LOD の推定（レイ円錐 / ray cone） ─────────────────────────
     // レイトレーシングでは、ラスタライズのように隣接ピクセルとの UV 差分（ddx/ddy）から
@@ -144,16 +145,11 @@ void ClosestHit(inout RayPayload payload,
 
     // ray cone で推定した LOD を指定してサンプリングする
     float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, uv, lod);
+    float3 albedo = texColor.rgb;
 
     // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
-    float3 albedo = texColor.rgb;
-    if (g_Material.fabricFreq > 0)
-    {
-        float2 weaveUV = uv * g_Material.fabricFreq;
-        float weave = sin(weaveUV.x * TWO_PI) * sin(weaveUV.y * TWO_PI);
-        float weaveFade = saturate(1.0f - lod * 0.25f); // 遠距離では弱める
-        albedo *= 1.0f + weave * 0.06f*weaveFade;
-    }
+    float3 worldTangent = mul((float3x3)ObjectToWorld3x4(), objectTangent);
+    ApplyFabricDetail(uv, lod, worldTangent, g_Material, normal, albedo);
     
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface;
@@ -163,8 +159,9 @@ void ClosestHit(inout RayPayload payload,
     surface.Albedo = albedo;
     surface.Material = g_Material;
 
-    // １．環境光(ベースとなる最低限の明るさ)を1回だけ計算
-    float3 finalColor = surface.Albedo * g_AmbientColor + surface.Material.emissive;
+    // １．環境光の計算(うっすらSheenを加える)
+    float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
+	float3 finalColor = (surface.Albedo + ambSheen) * g_AmbientColor + surface.Material.emissive;
 
     // ２．各ライトの寄与を加算
     finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
