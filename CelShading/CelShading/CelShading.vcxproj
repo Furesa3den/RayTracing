@@ -213,6 +213,7 @@
     <ClInclude Include="include\Core\App.h" />
     <ClInclude Include="include\Core\Input.h" />
     <ClInclude Include="include\Core\Math.h" />
+    <ClInclude Include="include\Core\ScopedTimer.h" />
     <ClInclude Include="include\Graphics\Material.h" />
     <ClInclude Include="include\Objects\AssimpLoader.h" />
     <ClInclude Include="include\Core\ComPtr.h" />
