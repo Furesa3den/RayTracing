@@ -23,7 +23,9 @@ static const wchar_t* kRayGenName = L"RayGen";
 static const wchar_t* kMissName = L"Miss";
 static const wchar_t* kShadowMissName = L"ShadowMiss";
 static const wchar_t* kHitGroupName = L"HitGroup";
+static const wchar_t* kHitGroupEyeName = L"HitGroup_Eye";
 static const wchar_t* kCHitName = L"ClosestHit";
+static const wchar_t* kCHitEyeName = L"ClosestHit_Eye";
 
 // コンパイル済みシェーダーのパス
 static const wchar_t* kRayGenCso     = L"../x64/Debug/RayGen.cso";
@@ -136,7 +138,7 @@ bool RayTracingScene::Init()
     // ここでは各メッシュの入力情報とバッファを用意し、ビルドコマンドは後でまとめて記録する。
     // geomDescs / blasDescs は ExecuteImmediate の間も生きている必要があるので vector で保持する。
     // BLAS は全モデルのメッシュを通し番号 g で管理する（モデルごとに独立した BLAS を持つ）
-    if (!BuildBLAS(device))
+    if (!BuildBLAS())
     {
         DebugLog("BLAS の構築に失敗\n");
         return false;
@@ -144,7 +146,7 @@ bool RayTracingScene::Init()
 
     // ── TLAS 構築 ────────────────────────────────────────────────────────
     // インスタンスデスクをアップロードバッファに書き込む
-    if (!BuildTLAS(device))
+    if (!BuildTLAS())
     {
         DebugLog("TLAS の構築に失敗\n");
         return false;
@@ -272,7 +274,7 @@ void RayTracingScene::Draw()
     g_Engine->CopyToRenderTarget(m_outputBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 }
 
-bool RayTracingScene::BuildBLAS(ID3D12Device6* device)
+bool RayTracingScene::BuildBLAS()
 {
 	m_blas.resize(m_totalMeshes);
 	std::vector<ComPtr<ID3D12Resource>> blasScratch(m_totalMeshes);
@@ -308,7 +310,7 @@ bool RayTracingScene::BuildBLAS(ID3D12Device6* device)
 		blasInputs.pGeometryDescs = &geomDesc;
 
 		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO blasInfo = {};
-		device->GetRaytracingAccelerationStructurePrebuildInfo(&blasInputs, &blasInfo);
+		g_Engine->Device()->GetRaytracingAccelerationStructurePrebuildInfo(&blasInputs, &blasInfo);
 
 		blasScratch[g] = CreateBuffer(
 			blasInfo.ScratchDataSizeInBytes,
@@ -342,7 +344,7 @@ bool RayTracingScene::BuildBLAS(ID3D12Device6* device)
 	return blasOk;
 }
 
-bool RayTracingScene::BuildTLAS(ID3D12Device6* device)
+bool RayTracingScene::BuildTLAS()
 {
 	UINT64 instanceDescSize = sizeof(D3D12_RAYTRACING_INSTANCE_DESC) * m_totalMeshes;
 	m_instanceDescBuffer = CreateBuffer(
@@ -367,7 +369,7 @@ bool RayTracingScene::BuildTLAS(ID3D12Device6* device)
 	tlasInputs.InstanceDescs = m_instanceDescBuffer->GetGPUVirtualAddress();
 
 	D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO tlasInfo = {};
-	device->GetRaytracingAccelerationStructurePrebuildInfo(&tlasInputs, &tlasInfo);
+	g_Engine->Device()->GetRaytracingAccelerationStructurePrebuildInfo(&tlasInputs, &tlasInfo);
 
 	m_tlasScratch = CreateBuffer(
 		tlasInfo.ScratchDataSizeInBytes,
@@ -516,7 +518,7 @@ bool RayTracingScene::CreateRaytracingPipeline()
     if (!loadCso(kClosestHitCso, chitBytes))   { DebugLog("ClosestHit.cso の読み込みに失敗\n"); return false; }
 
     std::vector<D3D12_STATE_SUBOBJECT> subObjects;
-    subObjects.reserve(16);
+    subObjects.reserve(32);
 
     // ── DXIL ライブラリ（シェーダーごとに1つ） ────────────────────────────
     D3D12_EXPORT_DESC rgExport = { kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE };
@@ -524,7 +526,10 @@ bool RayTracingScene::CreateRaytracingPipeline()
 	    {kMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
 	    {kShadowMissName, nullptr, D3D12_EXPORT_FLAG_NONE}
     };
-    D3D12_EXPORT_DESC chExport = { kCHitName,   nullptr, D3D12_EXPORT_FLAG_NONE };
+    D3D12_EXPORT_DESC chExports[] = {
+	    {kCHitName, nullptr, D3D12_EXPORT_FLAG_NONE},
+	    {kCHitEyeName, nullptr, D3D12_EXPORT_FLAG_NONE}
+    };
 
     D3D12_DXIL_LIBRARY_DESC rgLib = {};
     rgLib.DXILLibrary = { rayGenBytes.data(), rayGenBytes.size() };
@@ -538,19 +543,25 @@ bool RayTracingScene::CreateRaytracingPipeline()
 
     D3D12_DXIL_LIBRARY_DESC chLib = {};
     chLib.DXILLibrary = { chitBytes.data(), chitBytes.size() };
-    chLib.NumExports  = 1;
-    chLib.pExports    = &chExport;
+    chLib.NumExports = _countof(chExports);
+    chLib.pExports = chExports;
 
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &rgLib });
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &msLib });
     subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &chLib});
 
     // ── ヒットグループ（ClosestHit をまとめる） ────────────────────────────
-    D3D12_HIT_GROUP_DESC hitGroup = {};
-    hitGroup.HitGroupExport         = kHitGroupName;
-    hitGroup.Type                   = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-    hitGroup.ClosestHitShaderImport = kCHitName;
-    subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroup });
+    D3D12_HIT_GROUP_DESC hitGroupDefault = {};
+    hitGroupDefault.HitGroupExport = kHitGroupName;
+    hitGroupDefault.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
+    hitGroupDefault.ClosestHitShaderImport = kCHitName;
+    subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupDefault});
+
+    D3D12_HIT_GROUP_DESC hitGroupEye = {};
+    hitGroupEye.HitGroupExport = kHitGroupEyeName;
+    hitGroupEye.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
+    hitGroupEye.ClosestHitShaderImport = kCHitEyeName;
+    subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupEye});
 
     // ── シェーダーコンフィグ（ペイロード・バリセントリクスのサイズ） ────────
     D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {};
@@ -573,11 +584,11 @@ bool RayTracingScene::CreateRaytracingPipeline()
     subObjects.push_back(localRSSub);
 
     // ローカルルートシグネチャを HitGroup に関連付ける
-    const wchar_t* hitGroupExports[] = { kHitGroupName };
+    const wchar_t* hitGroupExports[] = {kHitGroupName, kHitGroupEyeName};
     D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION localAssoc = {};
     localAssoc.pSubobjectToAssociate = &subObjects.back(); // 直前のローカルRS
-    localAssoc.NumExports            = 1;
-    localAssoc.pExports              = hitGroupExports;
+    localAssoc.NumExports = _countof(hitGroupExports);
+    localAssoc.pExports = hitGroupExports;
     subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_SUBOBJECT_TO_EXPORTS_ASSOCIATION, &localAssoc });
 
     // ── StateObject 生成（ID3D12Device5 経由） ─────────────────────────────
@@ -797,12 +808,16 @@ bool RayTracingScene::BuildShaderTable()
                                        D3D12_HEAP_TYPE_UPLOAD);
         uint8_t* pMapped = nullptr;
         m_hitGroupTable->Map(0, nullptr, reinterpret_cast<void**>(&pMapped));
-        void* shaderId = m_rtStateObjectProps->GetShaderIdentifier(kHitGroupName);
+        void* shaderIds[static_cast<size_t>(ShaderType::Count)] = {
+	        m_rtStateObjectProps->GetShaderIdentifier(kHitGroupName),
+	        m_rtStateObjectProps->GetShaderIdentifier(kHitGroupEyeName),
+        };
 
 
         for (UINT m = 0; m<kModelCount; m++)
         {
             const auto& materials = m_models[m]->GetMaterialParams();
+            const auto& shaderTypes = m_models[m]->GetShaderTypes();
             const UINT meshCount = static_cast<UINT>(materials.size());
 
             for (UINT i = 0; i< meshCount; i++)
@@ -811,6 +826,7 @@ bool RayTracingScene::BuildShaderTable()
                 uint8_t* pRecord = pMapped + g * hitRecordSize;
 
                 // 1．ShaderIdentifier
+                void* shaderId = shaderIds[static_cast<size_t>(shaderTypes[i])];
                 memcpy(pRecord, shaderId, kShaderIdentifierSize);
 
                 // 2．ローカルルートパラメータ(テクスチャ等のGPUハンドル)

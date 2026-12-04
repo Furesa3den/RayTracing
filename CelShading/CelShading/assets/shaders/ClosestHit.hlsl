@@ -44,11 +44,26 @@ float3 MeshColor(uint id)
     return saturate(abs(frac(h + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
 }
 
-[shader("closesthit")]
-void ClosestHit(inout RayPayload payload,
-                in BuiltInTriangleIntersectionAttributes attr)
+
+// 共通のヒット情報
+// (頂点補間，LOD推定，法線変換，テクスチャ)
+struct HitSurface
 {
-    // ── ヒットした三角形の3頂点を取得 ───────────────────────────────────────
+    float3 WorldPos;
+    float3 Normal;
+    float3 WorldTangent;
+    float2 UV;
+    float Lod;
+    float3 Albedo;
+};
+
+HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
+{
+    HitSurface hit;
+
+    hit.WorldPos = WorldRayOrigin() + WorldRayDirection() * RayTCurrent();
+
+	// ── ヒットした三角形の3頂点を取得 ───────────────────────────────────────
     // インデックスは uint32。1三角形 = 3 * 4 byte
     uint3 idx = g_Indices.Load3(PrimitiveIndex() * 3 * 4);
 
@@ -62,7 +77,7 @@ void ClosestHit(inout RayPayload payload,
         attr.barycentrics.x,
         attr.barycentrics.y);
 
-    float2 uv           = v0.UV * bary.x + v1.UV * bary.y + v2.UV * bary.z;
+    hit.UV = v0.UV * bary.x + v1.UV * bary.y + v2.UV * bary.z;
     float3 objectNormal = v0.Normal * bary.x + v1.Normal * bary.y + v2.Normal * bary.z;
     float3 objectTangent = v0.Tangent * bary.x + v1.Tangent * bary.y + v2.Tangent * bary.z;
 
@@ -87,16 +102,16 @@ void ClosestHit(inout RayPayload payload,
     float3 p2 = mul(ObjectToWorld3x4(), float4(v2.Position, 1.0f));
 
     // ワールド空間の三角形面積（の2倍）と幾何法線
-    float3 faceCross     = cross(p1 - p0, p2 - p0);
-    float  worldArea2    = length(faceCross);
-    float3 geoNormal     = faceCross / max(worldArea2, 1e-20f);
+    float3 faceCross = cross(p1 - p0, p2 - p0);
+    float worldArea2 = length(faceCross);
+    float3 geoNormal = faceCross / max(worldArea2, 1e-20f);
 
     // テクスチャ空間の三角形面積（の2倍）[テクセル²]
     uint texWidth, texHeight;
     g_DiffuseTex.GetDimensions(texWidth, texHeight);
-    float2 uvEdge1    = v1.UV - v0.UV;
-    float2 uvEdge2    = v2.UV - v0.UV;
-    float  uvArea2    = abs(uvEdge1.x * uvEdge2.y - uvEdge1.y * uvEdge2.x) * (float)texWidth * (float)texHeight;
+    float2 uvEdge1 = v1.UV - v0.UV;
+    float2 uvEdge2 = v2.UV - v0.UV;
+    float uvArea2 = abs(uvEdge1.x * uvEdge2.y - uvEdge1.y * uvEdge2.x) * (float) texWidth * (float) texHeight;
 
     // Δ: ワールド空間の単位長さあたりのテクセル数（の log2）。面積比を平方根にして長さの比にする
     float delta = 0.5f * log2(max(uvArea2, 1e-20f) / max(worldArea2, 1e-20f));
@@ -104,7 +119,7 @@ void ClosestHit(inout RayPayload payload,
     // ピクセル1つ分の円錐の広がり角。投影行列の逆行列から視野角を取り出す
     //   g_ProjInv[1][1] = tan(fovY / 2)、画面の高さ = DispatchRaysDimensions().y
     float tanHalfFovY = g_ProjInv[1][1];
-    float spreadAngle = atan(2.0f * tanHalfFovY / (float)DispatchRaysDimensions().y);
+    float spreadAngle = atan(2.0f * tanHalfFovY / (float) DispatchRaysDimensions().y);
 
     // ヒット位置での円錐の幅（カメラは1点なので、レイの出発点での幅は 0）
     float coneWidth = spreadAngle * RayTCurrent();
@@ -113,11 +128,28 @@ void ClosestHit(inout RayPayload payload,
     // 0 に近いと LOD が発散するため、下限を設ける（斜めの面が過度にぼけるのを防ぐ）
     float cosTheta = max(abs(dot(geoNormal, WorldRayDirection())), 0.05f);
 
-    float lod = delta + log2(max(coneWidth / cosTheta, 1e-20f));
-    lod = max(lod, 0.0f); // 拡大時（負の LOD）は、最も細かいミップ0を使う
+    hit.Lod = delta + log2(max(coneWidth / cosTheta, 1e-20f));
+    hit.Lod = max(hit.Lod, 0.0f); // 拡大時（負の LOD）は、最も細かいミップ0を使う
 
     // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
-    float3 normal = normalize(mul(objectNormal, (float3x3)WorldToObject3x4()));
+    hit.Normal = normalize(mul(objectNormal, (float3x3) WorldToObject3x4()));
+    
+    // ray cone で推定した LOD を指定してサンプリングする
+    float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, hit.UV, hit.Lod);
+    hit.Albedo = texColor.rgb;
+
+    // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
+    hit.WorldTangent = mul((float3x3) ObjectToWorld3x4(), objectTangent);
+    ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
+    
+    return hit;
+}
+
+[shader("closesthit")]
+void ClosestHit(inout RayPayload payload,
+                in BuiltInTriangleIntersectionAttributes attr)
+{
+    HitSurface hit = FetchHitSurface(attr);
     
     // ── テクスチャサンプリング ───────────────────────────────────────────────
 #if DEBUG_VIEW == 1
@@ -126,7 +158,7 @@ void ClosestHit(inout RayPayload payload,
     return;
 #elif DEBUG_VIEW == 2
     // ray cone で求めた LOD を白黒で表示する（LOD 8 で白）。遠い・斜めの面ほど明るくなる
-    payload.Color = float4((lod / 8.0f).xxx, 1.0f);
+    payload.Color = float4((hit.Lod / 8.0f).xxx, 1.0f);
     return;
 #elif DEBUG_VIEW == 3
     // 三角形ごとに色分けする（同一メッシュ内の重なりの確認用）。
@@ -143,20 +175,12 @@ void ClosestHit(inout RayPayload payload,
     return;
 #endif
 
-    // ray cone で推定した LOD を指定してサンプリングする
-    float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, uv, lod);
-    float3 albedo = texColor.rgb;
-
-    // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
-    float3 worldTangent = mul((float3x3)ObjectToWorld3x4(), objectTangent);
-    ApplyFabricDetail(uv, lod, worldTangent, g_Material, normal, albedo);
-    
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface;
-    surface.WorldPos = WorldRayOrigin() + WorldRayDirection() * RayTCurrent();
-    surface.Normal = normal;
+    surface.WorldPos = hit.WorldPos;
+    surface.Normal = hit.Normal;
     surface.ViewDir = -WorldRayDirection();
-    surface.Albedo = albedo;
+    surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
 
     // １．環境光の計算(うっすらSheenを加える)
@@ -183,7 +207,7 @@ void ClosestHit(inout RayPayload payload,
 
         // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度に確保)
         RayDesc reflRay;
-        reflRay.Origin = surface.WorldPos + normal * 0.05f;
+        reflRay.Origin = surface.WorldPos + hit.Normal * 0.05f;
         reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
         reflRay.TMin = 0.001f;
         reflRay.TMax = 10000.0f;
@@ -204,6 +228,28 @@ void ClosestHit(inout RayPayload payload,
         
         finalColor += reflPayload.Color.rgb * fresnel * reflectStrength;
     }
+
+    payload.Color = float4(finalColor, 1.0f);
+}
+
+[shader("closesthit")]
+void ClosestHit_Eye(inout RayPayload payload,
+	in BuiltInTriangleIntersectionAttributes attr)
+{
+    HitSurface hit = FetchHitSurface(attr);
+
+    SurfaceInfo surface;
+    surface.WorldPos = hit.WorldPos;
+    surface.Normal = hit.Normal;
+    surface.ViewDir = -WorldRayDirection();
+    surface.Albedo = hit.Albedo;
+    surface.Material = g_Material;
+
+    // 例：目専用ライティング
+    float3 finalColor = surface.Albedo * g_AmbientColor;
+    finalColor += EvaluateSpotLight(surface, g_spotLight[0], g_Scene);
+    finalColor += EvaluateSpotLight(surface, g_spotLight[1], g_Scene);
+    finalColor += EvaluateSpotLight(surface, g_spotLight[2], g_Scene);
 
     payload.Color = float4(finalColor, 1.0f);
 }

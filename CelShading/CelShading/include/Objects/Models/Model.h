@@ -10,12 +10,24 @@
 
 #include "Graphics/Material.h"
 
-
-namespace Objects {
+namespace Objects
+{
 	struct MeshConfig
 	{
 		const wchar_t* texPath;
 		MaterialParam material;
+		ShaderType shaderType = ShaderType::Default;
+	};
+
+	constexpr MaterialParam kMatEmisive = {
+		.emissive = {1.0f, 1.0f, 1.0f},
+		.roughness = 0.0f,
+		.metallic = 0.0f,
+		.specularScale = 0.0f,
+		.sheen = 0.0f,
+		.wrap = 0.0f,
+		.sheenColor = {0.0f, 0.0f, 0.0f},
+		.fabricFreq = 0.0f
 	};
 
 	class Model : public Object
@@ -44,6 +56,7 @@ namespace Objects {
 		std::vector<IndexBuffer*>& GetIndexBuffers();
 		std::vector<DescriptorHandle*>& GetMaterialHandles();
 		std::vector<MaterialParam>& GetMaterialParams();
+		std::vector<ShaderType>& GetShaderTypes();
 
 	protected:
 		bool CreateVertexBuffer();
@@ -57,5 +70,6 @@ namespace Objects {
 		std::vector<IndexBuffer*> m_indexBuffers;
 		std::vector<DescriptorHandle*> m_materialHandles;
 		std::vector<MaterialParam> m_materialParams;
+		std::vector<ShaderType> m_shaderTypes;
 	};
 }

@@ -1,7 +1,6 @@
 #include "Objects/Models/LiveStage.h"
 
 #include "Core/Engine.h"
-#include "Objects/Models/Model.h"
 #include "Graphics/Texture2D.h"
 
 namespace Objects::Models
@@ -74,6 +73,7 @@ namespace Objects::Models
 		for (int i = 0; i < std::size(kMeshConfig); i++)
 		{
 			m_materialParams[i] = kMeshConfig[i].material;
+			m_shaderTypes[i] = kMeshConfig[i].shaderType;
 		}
 	}
 

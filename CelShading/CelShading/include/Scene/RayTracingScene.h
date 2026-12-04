@@ -85,8 +85,8 @@ private:
     D3D12_RAYTRACING_INSTANCE_DESC* m_mappedInstanceDescs = nullptr;
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC m_tlasBuildDesc = {};
 
-    bool BuildBLAS(ID3D12Device6* device); // 全メッシュのBLASを構築
-    bool BuildTLAS(ID3D12Device6* device); // TLASを構築
+    bool BuildBLAS(); // 全メッシュのBLASを構築
+    bool BuildTLAS(); // TLASを構築
     void UpdateTLAS(ID3D12GraphicsCommandList4* cmd);
 
     // ── レイトレーシングパイプライン ───────────────────────────────────────────

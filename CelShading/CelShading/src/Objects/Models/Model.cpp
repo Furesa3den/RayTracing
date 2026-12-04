@@ -68,6 +68,8 @@ Objects::Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV)
 			.fabricFreq = 0.0f
 		}
 	);
+
+	m_shaderTypes.resize(m_meshes.size(), ShaderType::Default);
 }
 
 void Objects::Model::LoadMaterial(DescriptorHeap* descriptorHeap) {
@@ -173,3 +175,5 @@ std::vector<IndexBuffer*>& Objects::Model::GetIndexBuffers() { return m_indexBuf
 std::vector<DescriptorHandle*>& Objects::Model::GetMaterialHandles() { return m_materialHandles; }
 
 std::vector<MaterialParam>& Objects::Model::GetMaterialParams() { return m_materialParams; }
+
+std::vector<ShaderType>& Objects::Model::GetShaderTypes() { return m_shaderTypes; }
