@@ -189,6 +189,7 @@
   <ItemGroup>
     <ClCompile Include="src\Core\App.cpp" />
     <ClCompile Include="src\Core\Input.cpp" />
+    <ClCompile Include="src\Graphics\RayTracingPipeline.cpp" />
     <ClCompile Include="src\Objects\AssimpLoader.cpp" />
     <ClCompile Include="src\Graphics\ConstantBuffer.cpp" />
     <ClCompile Include="src\Graphics\DescriptorHeap.cpp" />
@@ -215,6 +216,7 @@
     <ClInclude Include="include\Core\Math.h" />
     <ClInclude Include="include\Core\ScopedTimer.h" />
     <ClInclude Include="include\Graphics\Material.h" />
+    <ClInclude Include="include\Graphics\RayTracingPipeline.h" />
     <ClInclude Include="include\Objects\AssimpLoader.h" />
     <ClInclude Include="include\Core\ComPtr.h" />
     <ClInclude Include="include\Graphics\ConstantBuffer.h" />

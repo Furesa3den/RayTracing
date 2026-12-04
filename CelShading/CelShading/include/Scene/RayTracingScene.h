@@ -4,6 +4,7 @@
 #include "Objects/Objects.h"
 #include "Graphics/ConstantBuffer.h"
 #include "Graphics/DescriptorHeap.h"
+#include "Graphics/RayTracingPipeline.h"
 #include "Core/ComPtr.h"
 #include <d3d12.h>
 #include <vector>
@@ -67,12 +68,12 @@ private:
 
     // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
     ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
-    Objects::Camera* m_camera;
+    Objects::Camera* m_camera = nullptr;
     float m_distance = 0.0f;
 
     // ── ライト ─────────────────────────────────────────────────
-    DirectionalLightCB m_dirLightCB;
-    SpotLightCB m_spotLightCB[3];
+    DirectionalLightCB m_dirLightCB = {};
+    SpotLightCB m_spotLightCB[3] = {};
 
     // ── アクセラレーション構造 ────────────────────────────────────────────────
     // BLAS: メッシュ1本ごとに1つ
@@ -89,23 +90,8 @@ private:
     bool BuildTLAS(); // TLASを構築
     void UpdateTLAS(ID3D12GraphicsCommandList4* cmd);
 
-    // ── レイトレーシングパイプライン ───────────────────────────────────────────
-    ComPtr<ID3D12RootSignature> m_globalRootSignature;
-    ComPtr<ID3D12StateObject>   m_rtStateObject;
-    ComPtr<ID3D12StateObjectProperties> m_rtStateObjectProps;
-
-    bool CreateRootSignature();
-    bool CreateRaytracingPipeline();
-
-    // ── シェーダーテーブル ────────────────────────────────────────────────────
-    ComPtr<ID3D12Resource> m_rayGenTable;
-    ComPtr<ID3D12Resource> m_missTable;
-    UINT64 m_missRecordSize;
-    UINT64 m_missTableSize;
-    ComPtr<ID3D12Resource> m_hitGroupTable;
-    UINT64                 m_hitGroupRecordSize = 0; // ローカルRS込みのレコードサイズ
-
-    bool BuildShaderTable();
+    // ── レイトレーシングパイプライン + シェーダーテーブル ───────────────────────────────────────────
+    RayTracingPipeline m_pipeline;
 
     // ── 出力バッファ（UAV） ───────────────────────────────────────────────────
     ComPtr<ID3D12Resource>      m_outputBuffer;  // レイトレの書き込み先（UAV）
@@ -128,9 +114,6 @@ private:
     bool CreateOutputBuffer();
     bool CreateDxrDescriptorHeap();
     void UpdateDescriptors();
-
-    // ローカルルートシグネチャ（メッシュごとのテクスチャ参照用）
-    ComPtr<ID3D12RootSignature> m_localRootSignature;
 
     // ── ヘルパー ──────────────────────────────────────────────────────────────
     // GPU上にバッファを確保する汎用ヘルパー
