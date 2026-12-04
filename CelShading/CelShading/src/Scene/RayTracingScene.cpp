@@ -136,124 +136,16 @@ bool RayTracingScene::Init()
     // ここでは各メッシュの入力情報とバッファを用意し、ビルドコマンドは後でまとめて記録する。
     // geomDescs / blasDescs は ExecuteImmediate の間も生きている必要があるので vector で保持する。
     // BLAS は全モデルのメッシュを通し番号 g で管理する（モデルごとに独立した BLAS を持つ）
-    m_blas.resize(m_totalMeshes);
-    std::vector<ComPtr<ID3D12Resource>> blasScratch(m_totalMeshes);
-    std::vector<D3D12_RAYTRACING_GEOMETRY_DESC> geomDescs(m_totalMeshes);
-    std::vector<D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC> blasDescs(m_totalMeshes);
-
-    for (size_t g = 0; g < m_totalMeshes; g++) {
-        // 通し番号 g から、所属モデルとモデル内メッシュ番号を求める
-        UINT m = kModelCount - 1;
-        while (m > 0 && m_meshBase[m] > g) m--;
-        const size_t i = g - m_meshBase[m];
-        Objects::Model* model = m_models[m];
-
-        auto& geomDesc = geomDescs[g]; // vector の要素なので、ポインタが ExecuteImmediate まで有効
-        geomDesc.Type  = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
-        geomDesc.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;
-        geomDesc.Triangles.VertexBuffer.StartAddress  = model->GetVertexBuffers()[i]->GetResource()->GetGPUVirtualAddress();
-        geomDesc.Triangles.VertexBuffer.StrideInBytes = sizeof(Vertex);
-        geomDesc.Triangles.VertexCount                = static_cast<UINT>(model->GetMeshes()[i].Vertices.size());
-        geomDesc.Triangles.VertexFormat               = DXGI_FORMAT_R32G32B32_FLOAT; // Position は先頭3要素
-        geomDesc.Triangles.IndexBuffer                = model->GetIndexBuffers()[i]->GetResource()->GetGPUVirtualAddress();
-        geomDesc.Triangles.IndexCount                 = static_cast<UINT>(model->GetMeshes()[i].Indices.size());
-        geomDesc.Triangles.IndexFormat                = DXGI_FORMAT_R32_UINT;
-        geomDesc.Triangles.Transform3x4               = 0;
-
-        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS blasInputs = {};
-        blasInputs.Type           = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL;
-        blasInputs.Flags          = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
-        blasInputs.NumDescs       = 1;
-        blasInputs.DescsLayout    = D3D12_ELEMENTS_LAYOUT_ARRAY;
-        blasInputs.pGeometryDescs = &geomDesc;
-
-        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO blasInfo = {};
-        device->GetRaytracingAccelerationStructurePrebuildInfo(&blasInputs, &blasInfo);
-
-        blasScratch[g] = CreateBuffer(
-            blasInfo.ScratchDataSizeInBytes,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-
-        m_blas[g] = CreateBuffer(
-            blasInfo.ResultDataMaxSizeInBytes,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-            D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
-
-        auto& blasDesc = blasDescs[g];
-        blasDesc.Inputs                           = blasInputs;
-        blasDesc.DestAccelerationStructureData    = m_blas[g]->GetGPUVirtualAddress();
-        blasDesc.ScratchAccelerationStructureData = blasScratch[g]->GetGPUVirtualAddress();
-    }
-
-    // 全メッシュの BLAS ビルドを記録して GPU で実行し、完了まで待つ
-    bool blasOk = g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd) {
-        for (size_t i = 0; i < blasDescs.size(); i++) {
-            cmd->BuildRaytracingAccelerationStructure(&blasDescs[i], 0, nullptr);
-
-            // BLASビルド完了バリア（TLAS が参照する前に保証）
-            D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(m_blas[i].Get());
-            cmd->ResourceBarrier(1, &uavBarrier);
-        }
-    });
-    if (!blasOk) {
+    if (!BuildBLAS(device))
+    {
         DebugLog("BLAS の構築に失敗\n");
         return false;
     }
 
     // ── TLAS 構築 ────────────────────────────────────────────────────────
     // インスタンスデスクをアップロードバッファに書き込む
-    std::vector<D3D12_RAYTRACING_INSTANCE_DESC> instanceDescs(m_totalMeshes);
-
-    // インスタンスデスクの生成は各モデル（Model::CreateTLAS）に任せる
-    for (UINT m = 0; m < kModelCount; m++) {
-	    m_models[m]->CreateTLAS(instanceDescs.data(), m_meshBase[m], m_blas);
-    }
-
-    UINT64 instanceDescSize = sizeof(D3D12_RAYTRACING_INSTANCE_DESC) * m_totalMeshes;
-    m_instanceDescBuffer = CreateBuffer(
-        instanceDescSize,
-        D3D12_RESOURCE_FLAG_NONE,
-        D3D12_RESOURCE_STATE_GENERIC_READ,
-        D3D12_HEAP_TYPE_UPLOAD);
-
+    if (!BuildTLAS(device))
     {
-        void* pMapped = nullptr;
-        m_instanceDescBuffer->Map(0, nullptr, &pMapped);
-        memcpy(pMapped, instanceDescs.data(), static_cast<size_t>(instanceDescSize));
-        m_instanceDescBuffer->Unmap(0, nullptr);
-    }
-
-    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS tlasInputs = {};
-    tlasInputs.Type          = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
-    tlasInputs.Flags         = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
-    tlasInputs.NumDescs      = m_totalMeshes;
-    tlasInputs.DescsLayout   = D3D12_ELEMENTS_LAYOUT_ARRAY;
-    tlasInputs.InstanceDescs = m_instanceDescBuffer->GetGPUVirtualAddress();
-
-    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO tlasInfo = {};
-    device->GetRaytracingAccelerationStructurePrebuildInfo(&tlasInputs, &tlasInfo);
-
-    ComPtr<ID3D12Resource> tlasScratch = CreateBuffer(
-        tlasInfo.ScratchDataSizeInBytes,
-        D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-        D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-
-    m_tlas = CreateBuffer(
-        tlasInfo.ResultDataMaxSizeInBytes,
-        D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-        D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
-
-    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC tlasDesc = {};
-    tlasDesc.Inputs                           = tlasInputs;
-    tlasDesc.DestAccelerationStructureData    = m_tlas->GetGPUVirtualAddress();
-    tlasDesc.ScratchAccelerationStructureData = tlasScratch->GetGPUVirtualAddress();
-
-    // TLAS ビルドを記録して GPU で実行し、完了まで待つ
-    bool tlasOk = g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd) {
-        cmd->BuildRaytracingAccelerationStructure(&tlasDesc, 0, nullptr);
-    });
-    if (!tlasOk) {
         DebugLog("TLAS の構築に失敗\n");
         return false;
     }
@@ -333,6 +225,9 @@ void RayTracingScene::Draw()
     cmdList->QueryInterface(IID_PPV_ARGS(dxrCmdList.GetAddressOf()));
     if (!dxrCmdList) return;
 
+    // ── TLAS更新 ──────────────────────────────
+    UpdateTLAS(dxrCmdList.Get());
+
     // ── パイプライン / ルートシグネチャのセット ──────────────────────────────
     dxrCmdList->SetComputeRootSignature(m_globalRootSignature.Get());
     dxrCmdList->SetPipelineState1(m_rtStateObject.Get());
@@ -377,6 +272,138 @@ void RayTracingScene::Draw()
     g_Engine->CopyToRenderTarget(m_outputBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 }
 
+bool RayTracingScene::BuildBLAS(ID3D12Device6* device)
+{
+	m_blas.resize(m_totalMeshes);
+	std::vector<ComPtr<ID3D12Resource>> blasScratch(m_totalMeshes);
+	std::vector<D3D12_RAYTRACING_GEOMETRY_DESC> geomDescs(m_totalMeshes);
+	std::vector<D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC> blasDescs(m_totalMeshes);
+
+	for (size_t g = 0; g < m_totalMeshes; g++)
+	{
+		// 通し番号 g から、所属モデルとモデル内メッシュ番号を求める
+		UINT m = kModelCount - 1;
+		while (m > 0 && m_meshBase[m] > g) m--;
+		const size_t i = g - m_meshBase[m];
+		Objects::Model* model = m_models[m];
+
+		auto& geomDesc = geomDescs[g]; // vector の要素なので、ポインタが ExecuteImmediate まで有効
+		geomDesc.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
+		geomDesc.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;
+		geomDesc.Triangles.VertexBuffer.StartAddress = model->GetVertexBuffers()[i]->GetResource()->
+			GetGPUVirtualAddress();
+		geomDesc.Triangles.VertexBuffer.StrideInBytes = sizeof(Vertex);
+		geomDesc.Triangles.VertexCount = static_cast<UINT>(model->GetMeshes()[i].Vertices.size());
+		geomDesc.Triangles.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT; // Position は先頭3要素
+		geomDesc.Triangles.IndexBuffer = model->GetIndexBuffers()[i]->GetResource()->GetGPUVirtualAddress();
+		geomDesc.Triangles.IndexCount = static_cast<UINT>(model->GetMeshes()[i].Indices.size());
+		geomDesc.Triangles.IndexFormat = DXGI_FORMAT_R32_UINT;
+		geomDesc.Triangles.Transform3x4 = 0;
+
+		D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS blasInputs = {};
+		blasInputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL;
+		blasInputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+		blasInputs.NumDescs = 1;
+		blasInputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+		blasInputs.pGeometryDescs = &geomDesc;
+
+		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO blasInfo = {};
+		device->GetRaytracingAccelerationStructurePrebuildInfo(&blasInputs, &blasInfo);
+
+		blasScratch[g] = CreateBuffer(
+			blasInfo.ScratchDataSizeInBytes,
+			D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+		m_blas[g] = CreateBuffer(
+			blasInfo.ResultDataMaxSizeInBytes,
+			D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
+
+		auto& blasDesc = blasDescs[g];
+		blasDesc.Inputs = blasInputs;
+		blasDesc.DestAccelerationStructureData = m_blas[g]->GetGPUVirtualAddress();
+		blasDesc.ScratchAccelerationStructureData = blasScratch[g]->GetGPUVirtualAddress();
+	}
+
+	// 全メッシュの BLAS ビルドを記録して GPU で実行し、完了まで待つ
+	bool blasOk = g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd)
+	{
+		for (size_t i = 0; i < blasDescs.size(); i++)
+		{
+			cmd->BuildRaytracingAccelerationStructure(&blasDescs[i], 0, nullptr);
+
+			// BLASビルド完了バリア（TLAS が参照する前に保証）
+			D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(m_blas[i].Get());
+			cmd->ResourceBarrier(1, &uavBarrier);
+		}
+	});
+
+	return blasOk;
+}
+
+bool RayTracingScene::BuildTLAS(ID3D12Device6* device)
+{
+	UINT64 instanceDescSize = sizeof(D3D12_RAYTRACING_INSTANCE_DESC) * m_totalMeshes;
+	m_instanceDescBuffer = CreateBuffer(
+		instanceDescSize,
+		D3D12_RESOURCE_FLAG_NONE,
+		D3D12_RESOURCE_STATE_GENERIC_READ,
+		D3D12_HEAP_TYPE_UPLOAD);
+
+	m_instanceDescBuffer->Map(0, nullptr, reinterpret_cast<void**>(&m_mappedInstanceDescs));
+
+	// インスタンスデスクの生成は各モデル（Model::CreateTLAS）に任せる
+	for (UINT m = 0; m < kModelCount; m++)
+	{
+		m_models[m]->CreateTLAS(m_mappedInstanceDescs, m_meshBase[m], m_blas);
+	}
+
+	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS tlasInputs = {};
+	tlasInputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
+	tlasInputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+	tlasInputs.NumDescs = m_totalMeshes;
+	tlasInputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+	tlasInputs.InstanceDescs = m_instanceDescBuffer->GetGPUVirtualAddress();
+
+	D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO tlasInfo = {};
+	device->GetRaytracingAccelerationStructurePrebuildInfo(&tlasInputs, &tlasInfo);
+
+	m_tlasScratch = CreateBuffer(
+		tlasInfo.ScratchDataSizeInBytes,
+		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+		D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+	m_tlas = CreateBuffer(
+		tlasInfo.ResultDataMaxSizeInBytes,
+		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+		D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
+
+	m_tlasBuildDesc.Inputs = tlasInputs;
+	m_tlasBuildDesc.DestAccelerationStructureData = m_tlas->GetGPUVirtualAddress();
+	m_tlasBuildDesc.ScratchAccelerationStructureData = m_tlasScratch->GetGPUVirtualAddress();
+
+	// TLAS ビルドを記録して GPU で実行し、完了まで待つ
+	bool tlasOk = g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd)
+	{
+		cmd->BuildRaytracingAccelerationStructure(&m_tlasBuildDesc, 0, nullptr);
+	});
+
+	return tlasOk;
+}
+
+void RayTracingScene::UpdateTLAS(ID3D12GraphicsCommandList4* cmd)
+{
+	// 1．移動・回転したモデルだけInstanceDescを書き換える
+	m_models[0]->CreateTLAS(m_mappedInstanceDescs, m_meshBase[0], m_blas);
+
+	// 2．TLASを再構築
+	cmd->BuildRaytracingAccelerationStructure(&m_tlasBuildDesc, 0, nullptr);
+
+	// 3．構築完了を待ってからDispatchRaysさせるためのUAVバリア
+	D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(m_tlas.Get());
+	cmd->ResourceBarrier(1, &uavBarrier);
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  グローバル / ローカルルートシグネチャ

@@ -79,11 +79,15 @@ private:
     std::vector<ComPtr<ID3D12Resource>> m_blas;
     // TLAS: シーン全体を1つにまとめる
     ComPtr<ID3D12Resource> m_tlas;
+    ComPtr<ID3D12Resource> m_tlasScratch;
     // インスタンスデスク（TLASビルドの入力）
     ComPtr<ID3D12Resource> m_instanceDescBuffer;
+    D3D12_RAYTRACING_INSTANCE_DESC* m_mappedInstanceDescs = nullptr;
+    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC m_tlasBuildDesc = {};
 
-    bool BuildBLAS();   // 全メッシュのBLASを構築
-    bool BuildTLAS();   // TLASを構築
+    bool BuildBLAS(ID3D12Device6* device); // 全メッシュのBLASを構築
+    bool BuildTLAS(ID3D12Device6* device); // TLASを構築
+    void UpdateTLAS(ID3D12GraphicsCommandList4* cmd);
 
     // ── レイトレーシングパイプライン ───────────────────────────────────────────
     ComPtr<ID3D12RootSignature> m_globalRootSignature;
