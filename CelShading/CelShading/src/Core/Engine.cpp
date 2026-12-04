@@ -310,6 +310,18 @@ bool Engine::ExecuteImmediate(const std::function<void(ID3D12GraphicsCommandList
 #pragma region 生成処理
 
 bool Engine::CreateDevice() {
+#ifdef _DEBUG
+	ComPtr<ID3D12Debug> debugController;
+	if(SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debugController))))
+	{
+		debugController->EnableDebugLayer();
+	}
+	else
+	{
+		DebugLog("D3D12デバッグレイヤーの有効化に失敗\n");
+	}
+#endif
+
 	auto hr = D3D12CreateDevice(
 		nullptr, // 既定のアダプターを使用
 		D3D_FEATURE_LEVEL_11_0, // 機能レベル11.0以上のDirect3Dデバイスを作成
