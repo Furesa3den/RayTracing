@@ -164,6 +164,9 @@
     <ClInclude Include="include\Graphics\RayTracingPipeline.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="include\Objects\Models\Skeleton.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CelShading.rc">

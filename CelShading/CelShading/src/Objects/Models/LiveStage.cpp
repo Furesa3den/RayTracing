@@ -70,10 +70,16 @@ namespace Objects::Models
 	LiveStage::LiveStage()
 		: Model(L"assets/models/LiveStage/LiveStage.fbx", false, true)
 	{
-		for (int i = 0; i < std::size(kMeshConfig); i++)
+		for (int i = 0; i < m_meshes.size(); i++)
 		{
+			if (std::size(kMeshConfig) < i) {
 			m_materialParams[i] = kMeshConfig[i].material;
 			m_shaderTypes[i] = kMeshConfig[i].shaderType;
+			}
+			else {
+				m_materialParams[i] = kMatStageMain;
+				m_shaderTypes[i] = ShaderType::Default;
+			}
 		}
 	}
 

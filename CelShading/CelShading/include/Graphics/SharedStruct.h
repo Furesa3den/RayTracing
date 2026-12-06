@@ -1,6 +1,7 @@
 #pragma once
 #include <d3dx12.h>
 #include <DirectXMath.h>
+#include "Objects/Models/Skeleton.h"
 
 struct Vertex {
 public:
@@ -27,4 +28,5 @@ struct Mesh {
 	std::vector<Vertex> Vertices; // 頂点データの配列
 	std::vector<uint32_t> Indices; // インデックスの配列
 	std::wstring DiffuseMap; // テクスチャのファイルパス
+	std::vector<VertexSkinData> SkinData; // 頂点ごとのボーン番号・ウェイト
 };

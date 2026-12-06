@@ -228,6 +228,7 @@
     <ClInclude Include="include\Graphics\PipelineState.h" />
     <ClInclude Include="include\Objects\Models\Alicia.h" />
     <ClInclude Include="include\Objects\Models\LiveStage.h" />
+    <ClInclude Include="include\Objects\Models\Skeleton.h" />
     <ClInclude Include="include\Objects\Object.h" />
     <ClInclude Include="include\Objects\Objects.h" />
     <ClInclude Include="include\Scene\RasterScene.h" />

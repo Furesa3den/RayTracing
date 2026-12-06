@@ -11,14 +11,15 @@
 
 namespace fs = std::filesystem;
 
-Objects::Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV)
+Objects::Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV, bool loadBones)
 {
 	modelFile = filePath;
 	ImportSettings importSetting{
 		modelFile,
 		m_meshes,
 		inverseU,
-		inverseV
+		inverseV,
+		loadBones ? &m_skeleton : nullptr
 	};
 
 	AssimpLoader loader;
@@ -28,6 +29,13 @@ Objects::Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV)
 	}
 
 #ifdef _DEBUG
+	if (loadBones) {
+		DebugLog("Skeleton: bones=%zu nodes=%zu\n", m_skeleton.Bones.size(), m_skeleton.Nodes.size());
+		for (size_t b = 0; b < m_skeleton.Bones.size(); ++b) {
+			DebugLog("  bone[%zu] %s\n", b, m_skeleton.Bones[b].Name.c_str());
+		}
+	}
+
 	// 診断用: メッシュごとの頂点数・三角形数・テクスチャ・バウンディングボックスを出力する。
 	// メッシュ同士の重なり（バウンディングボックスの交差）や、テクスチャの割り当てを確認するためのもの。
 	for (size_t i = 0; i < m_meshes.size(); i++) {
@@ -77,6 +85,12 @@ void Objects::Model::LoadMaterial(DescriptorHeap* descriptorHeap) {
 	for (size_t i = 0; i < m_meshes.size(); i++) {
 		auto texPath = ReplaceExtension(m_meshes[i].DiffuseMap, "tga");
 		auto mainTex = Texture2D::Get(texPath);
+
+		if (!mainTex) {
+			DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, texPath.c_str());
+			continue;
+		}
+
 		auto handle = descriptorHeap->Register(mainTex);
 		m_materialHandles.push_back(handle);
 	}
@@ -93,6 +107,11 @@ void Objects::Model::LoadMaterial(
 	for (size_t i = 0; i < m_meshes.size(); i++) {
 		auto texPath = ReplaceExtension(m_meshes[i].DiffuseMap, "tga");
 		auto mainTex = Texture2D::Get(texPath);
+
+		if (!mainTex) {
+			DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, texPath.c_str());
+			continue;
+		}
 
 		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
 		cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;
@@ -177,3 +196,5 @@ std::vector<DescriptorHandle*>& Objects::Model::GetMaterialHandles() { return m_
 std::vector<MaterialParam>& Objects::Model::GetMaterialParams() { return m_materialParams; }
 
 std::vector<ShaderType>& Objects::Model::GetShaderTypes() { return m_shaderTypes; }
+
+const Skeleton& Objects::Model::GetSkeleton() const { return m_skeleton; }

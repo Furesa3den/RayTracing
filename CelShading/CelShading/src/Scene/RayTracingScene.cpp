@@ -299,7 +299,7 @@ bool RayTracingScene::BuildBLAS()
 		blasScratch[g] = CreateBuffer(
 			blasInfo.ScratchDataSizeInBytes,
 			D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+			D3D12_RESOURCE_STATE_COMMON);
 
 		m_blas[g] = CreateBuffer(
 			blasInfo.ResultDataMaxSizeInBytes,
@@ -358,7 +358,7 @@ bool RayTracingScene::BuildTLAS()
 	m_tlasScratch = CreateBuffer(
 		tlasInfo.ScratchDataSizeInBytes,
 		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-		D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		D3D12_RESOURCE_STATE_COMMON);
 
 	m_tlas = CreateBuffer(
 		tlasInfo.ResultDataMaxSizeInBytes,

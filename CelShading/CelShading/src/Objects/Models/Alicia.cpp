@@ -1,5 +1,6 @@
 #include "Objects/Models/Alicia.h"
 
+#include "Core/App.h"
 #include "Core/Engine.h"
 #include "Graphics/Texture2D.h"
 
@@ -63,12 +64,18 @@ namespace Objects::Models
 	}
 
 	Alicia::Alicia()
-		: Model(L"assets/models/Alicia/Alicia_solid_Unity.FBX", false, true)
+		: Model(L"assets/models/Alicia/Alicia_solid_Unity.FBX", false, true, true)
 	{
-		for (int i = 0; i < std::size(kMeshConfig); i++)
+		for (int i = 0; i < m_meshes.size(); i++)
 		{
-			m_materialParams[i] = kMeshConfig[i].material;
-			m_shaderTypes[i] = kMeshConfig[i].shaderType;
+			if (std::size(kMeshConfig) < i) {
+				m_materialParams[i] = kMeshConfig[i].material;
+				m_shaderTypes[i] = kMeshConfig[i].shaderType;
+			}
+			else {
+				m_materialParams[i] = kMatSkin;
+				m_shaderTypes[i] = ShaderType::Default;
+			}
 		}
 	}
 
@@ -83,6 +90,11 @@ namespace Objects::Models
 		for (size_t i = 0; i < m_meshes.size(); i++)
 		{
 			auto mainTex = Texture2D::Get(kMeshConfig[i].texPath);
+
+			if (!mainTex) {
+				DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, kMeshConfig[i].texPath);
+				continue;
+			}
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
 			cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;

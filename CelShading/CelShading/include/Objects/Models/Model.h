@@ -33,7 +33,7 @@ namespace Objects
 	class Model : public Object
 	{
 	public:
-		Model(const wchar_t* filePath, bool inverseU, bool inverseV);
+		Model(const wchar_t* filePath, bool inverseU, bool inverseV, bool loadBones = false);
 		virtual void LoadMaterial(DescriptorHeap* descriptorHeap); // ラスタライズ用（既存DescriptorHeap）
 		virtual void LoadMaterial( // DXR用（直接ヒープに書き込む）
 			ComPtr<ID3D12DescriptorHeap>& heap,
@@ -57,6 +57,7 @@ namespace Objects
 		std::vector<DescriptorHandle*>& GetMaterialHandles();
 		std::vector<MaterialParam>& GetMaterialParams();
 		std::vector<ShaderType>& GetShaderTypes();
+		const Skeleton& GetSkeleton() const;
 
 	protected:
 		bool CreateVertexBuffer();
@@ -71,5 +72,6 @@ namespace Objects
 		std::vector<DescriptorHandle*> m_materialHandles;
 		std::vector<MaterialParam> m_materialParams;
 		std::vector<ShaderType> m_shaderTypes;
+		Skeleton m_skeleton;
 	};
 }
