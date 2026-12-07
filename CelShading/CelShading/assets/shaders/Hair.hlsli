@@ -12,6 +12,7 @@ static const bool HAIR_USE_WORLD_DOWN = true;
 static const bool HAIR_STRAND_ALONG_V = true;
 static const float3 HAIR_WORLD_DOWN_DIR = float3(0.0f, -1.0f, 0.0f); // 毛が垂れ下がる基準方向
 static const float3 HAIR_POLE_FALLBACK = float3(0.0f, 0.0f, 1.0f); // 頭頂部(法線が真上)での対比方向
+static const float HAIR_SPEC_DIFFUSE_SUPPRESS = 0.65f; // 拡散反射が明るい箇所でハイライトを抑える割合
 
 // ── 1次ハイライト（表面反射：白っぽく細い芯の帯） ─────────────────────────
 static const float HAIR_SPEC1_SHIFT = -0.05f; // 帯の上下位置(負で上寄り/正で下寄り)

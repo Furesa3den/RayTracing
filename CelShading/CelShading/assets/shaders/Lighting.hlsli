@@ -207,7 +207,10 @@ float3 EvaluateSpotLight_Hair(
     float3 sheen = EvaluateFabricSheen(
 		surface.Normal, surface.ViewDir, surface.Albedo, wrappedNdotL, surface.Material);
     
-    return (diffuse + specular + sheen) * light.Color * light.Intensity * distAtten * spotAtten;
+    // 拡散反射がすでに明るい部分ではハイライトを控えめにして白飛びを防ぐ
+    float3 specHeadroom = 1.0f - saturate(diffuse) * HAIR_SPEC_DIFFUSE_SUPPRESS;
+        
+    return (diffuse + specular * specHeadroom + sheen) * light.Color * light.Intensity * distAtten * spotAtten;
 }
 
 #endif
