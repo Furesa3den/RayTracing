@@ -18,7 +18,7 @@ static const float HAIR_SPEC_DIFFUSE_SUPPRESS = 0.65f; // 拡散反射が明る�
 static const float HAIR_SPEC1_SHIFT = -0.05f; // 帯の上下位置(負で上寄り/正で下寄り)
 static const float HAIR_SPEC1_EXPONENT = 100.0f; // 帯の細さ(大きいほど鋭く細い)
 static const float HAIR_SPEC1_SCALE = 0.16f; // 強さ
-static const float HAIR_SPEC1_WHITE_BLEND = 0.30f; // 髪色に混ぜる白の割合(1.0=純白)
+static const float HAIR_SPEC1_WHITE_BLEND = 0.50f; // 髪色に混ぜる白の割合(1.0=純白)
 static const float3 HAIR_SPEC1_COLOR = float3(1.0f, 0.98f, 0.95f);
 
 // ── 2次ハイライト（内部散乱：髪色が乗った太めの帯） ───────────────────────
