@@ -14,6 +14,18 @@ static const float3 HAIR_WORLD_DOWN_DIR = float3(0.0f, -1.0f, 0.0f); // 毛が�
 static const float3 HAIR_POLE_FALLBACK = float3(0.0f, 0.0f, 1.0f); // 頭頂部(法線が真上)での対比方向
 static const float HAIR_SPEC_DIFFUSE_SUPPRESS = 0.65f; // 拡散反射が明るい箇所でハイライトを抑える割合
 
+// ── 毛束・繊維ディテール（ApplyHairDetail 用：つるっとした粘土感を消す） ──
+static const float HAIR_DETAIL_FADE_LOD = 5.0f; // 遷移ディテールが消えるLOD上限(モアレ防止)
+static const float HAIR_STRAND_FREQ = 45.0f; // 太めの毛束の細かさ
+static const float HAIR_STRAND_HARMONIC2 = 2.13f; // 中間の毛束の周波数比(周期感を崩す)
+static const float HAIR_STRAND_PHASE2 = 1.7f; // 中間の毛束の位相ずれ
+static const float HAIR_STRAND_FINE_FREQ = 160.0f; // 細かい髪の遷移の細かさ
+static const float HAIR_STRAND_WEIGHT1 = 0.55f; // 太い毛束の重み
+static const float HAIR_STRAND_WEIGHT2 = 0.30f; // 中間の毛束の重み
+static const float HAIR_STRAND_WEIGHT3 = 0.15f; // 細かい繊維の重み
+static const float HAIR_STRAND_BUMP = 0.14f; // 毛束の凹凸に寄る法線揺らぎの強さ
+static const float HAIR_STRAND_ALBEDO_AMP = 0.045f; // 毛束の縦筋による明暗の幅
+
 // ── 1次ハイライト（表面反射：白っぽく細い芯の帯） ─────────────────────────
 static const float HAIR_SPEC1_SHIFT = -0.05f; // 帯の上下位置(負で上寄り/正で下寄り)
 static const float HAIR_SPEC1_EXPONENT = 100.0f; // 帯の細さ(大きいほど鋭く細い)
@@ -39,44 +51,76 @@ static const float HAIR_JITTER_WEIGHT2 = 0.35f; // 2つ目の波の重み
 static const float HAIR_SPEC_WRAP_MIN = -0.15f; // 裏面側でハイライトが消える境界
 static const float HAIR_SPEC_WRAP_MAX = 0.25f; // 正面側でハイライトが最大になる境界
 
+// 法線と直交する接線Tを安全に構築する共通ヘルパー
+float3 BuildHairOrthoTangent(float3 normal, float3 worldTangent)
+{
+    float3 T = worldTangent - normal * dot(worldTangent, normal);
+    float lenSq = dot(T, T);
+    if (!isfinite(lenSq) || lenSq < EPSILON)
+    {
+        float3 up = (abs(normal.y)) < UP_AXIS_THRESHOLD ? float3(0, 1, 0) : float3(1, 0, 0);
+        return normalize(cross(up, normal));
+    }
+    return T * rsqrt(lenSq);
+}
+
+// 毛束・繊維ディテールを法線とアルベドへ適用
+void ApplyHairDetail(float2 uv, float lod, float3 worldTangent,
+    inout float3 normal, inout float3 albedo)
+{
+    float detailFade = saturate(1.0f - lod / HAIR_DETAIL_FADE_LOD);
+    if (detailFade <= 0.0f) { return; }
+    
+    // 毛流れに直交する軸を求める
+    float3 T = BuildHairOrthoTangent(normal, worldTangent);
+    float3 B = cross(normal, T);
+    float3 acrossDir = HAIR_STRAND_ALONG_V ? T : B;
+    float u = HAIR_STRAND_ALONG_V ? uv.x : uv.y;
+    
+    // 太い毛束+中間+細かい繊維の3周波数を合成
+    float p1 = u * HAIR_STRAND_FREQ * TWO_PI;
+    float p2 = u * (HAIR_STRAND_FREQ * HAIR_STRAND_HARMONIC2) * TWO_PI + HAIR_STRAND_PHASE2;
+    float p3 = u * HAIR_STRAND_FINE_FREQ * TWO_PI;
+    
+    // 微分で法線を横方向へわずかに揺らし、毛束ごとの丸み・溝を作る
+    float slope = cos(p1) * HAIR_STRAND_WEIGHT1
+                + cos(p2) * HAIR_STRAND_WEIGHT2
+                + cos(p3) * HAIR_STRAND_WEIGHT3;
+    normal = normalize(normal - acrossDir * (slope * HAIR_STRAND_BUMP * detailFade));
+    
+    // アルベドにもごく薄い縦筋の明暗を乗せて繊維感を出す
+    float ridge = sin(p1) * HAIR_STRAND_WEIGHT1
+                + sin(p2) * HAIR_STRAND_WEIGHT2
+                + sin(p3) * HAIR_STRAND_WEIGHT3;
+    albedo *= 1.0f + ridge * HAIR_STRAND_ALBEDO_AMP * detailFade;
+}
+
 // ワールド空間の毛流れベクトルを求める
 float3 ComputeHairStrandDir(float3 normal, float3 worldTangent)
 {
     if (HAIR_USE_WORLD_DOWN)
     {
-        // 1．下方向ベクトルから法線成分を差し引き、面に沿った「上から下への流れ」を作る
+        // オブジェクトの回転に追従させた下方向ベクトルを法線と直交投影
         float3 downDir = normalize(mul((float3x3) ObjectToWorld3x4(), HAIR_WORLD_DOWN_DIR));
-        float3 strand = HAIR_WORLD_DOWN_DIR - normal * dot(HAIR_WORLD_DOWN_DIR, normal);
+        float3 strand = downDir - normal * dot(downDir, normal);
         float lenSq = dot(strand, strand);
         
-        // 2．頭頂部など法線がほぼ真上(または真下)の特異点では対比軸へフォールバックする
         if (!isfinite(lenSq) || lenSq < EPSILON)
         {
-            strand = HAIR_POLE_FALLBACK - normal * dot(HAIR_POLE_FALLBACK, normal);
+            float3 fallback = normalize(mul((float3x3) ObjectToWorld3x4(), HAIR_POLE_FALLBACK));
+            strand = fallback - normal * dot(fallback, normal);
             lenSq = dot(strand, strand);
             if (!isfinite(lenSq) || lenSq < EPSILON)
             {
                 return float3(1.0f, 0.0f, 0.0f);
             }
+
         }
         
         return strand * rsqrt(lenSq);
     }
     
-    // 法線と直交する接線Tを構築(Tangent未設定時のフォールバック付き)
-    float3 T = worldTangent - normal * dot(worldTangent, normal);
-    float lenSq = dot(T, T);
-    if (!isfinite(lenSq) || lenSq < EPSILON)
-    {
-        float3 up = (abs(normal.y) < UP_AXIS_THRESHOLD) ? float3(0, 1, 0) : float3(1, 0, 0);
-        T = normalize(cross(up, normal));
-    }
-    else
-    {
-        T = T * rsqrt(lenSq);
-    }
-    
-    // UVのV方向が毛流れなら従接線B、U方向なら接線Tを返す
+    float3 T = BuildHairOrthoTangent(normal, worldTangent);
     return HAIR_STRAND_ALONG_V ? normalize(cross(normal, T)) : T;
 }
 
