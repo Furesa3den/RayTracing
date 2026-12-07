@@ -185,5 +185,6 @@
     <None Include="assets\shaders\Lighting.hlsli" />
     <None Include="assets\shaders\Common.hlsli" />
     <None Include="assets\shaders\Fabric.hlsli" />
+    <None Include="assets\shaders\Hair.hlsli" />
   </ItemGroup>
 </Project>

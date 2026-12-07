@@ -7,6 +7,19 @@
 
 #include "Lighting.hlsli"
 
+// ── ジオメトリ / 反射レイ用定数 ────────────────────────────────────────────
+static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3頂点×uint32)
+static const uint MAX_REFLECTION_DEPTH = 1u; // 鏡面反射のレイの最大回帰回数
+static const float REFLECT_STRENGTH_MIN = 0.02f; // 反射レイを発射する最小反射強度
+static const float REFLECT_NORMAL_BIAS = 0.05f; // 反射レイの自己交差を防ぐ法線オフセット
+
+// ── 診断用 (DEBUG_VIEW) 定数 ───────────────────────────────────────────────
+static const float GOLDEN_RATIO_CONJUGATE = 0.61803398875f; // 色相を均等にずらす黄金比の共役
+static const float DEBUG_LOD_MAX = 8.0f; // DEBUG_VIEW == 2で白になるLOD上限
+static const uint DEBUG_TRI_HASH_PRIME = 100003u; // 三角形ID衝突を避ける素数乗数
+static const float4 DEBUG_FRONT_FACE_COLOR = float4(0.0f, 0.7f, 0.0f, 1.0f); // 表面の診断色
+static const float4 DEBUG_BACK_FACE_COLOR = float4(1.0f, 0.0f, 0.0f, 1.0f); // 裏面の診断色
+
 // CPU 側 Vertex 構造体（60 byte）と同じレイアウト
 struct Vertex
 {
@@ -40,7 +53,7 @@ ConstantBuffer<MaterialParam> g_Material : register(b0, space1);
 // メッシュ番号から区別しやすい色を作る（黄金比で色相をずらす）
 float3 MeshColor(uint id)
 {
-    float h = frac(id * 0.61803398875f);
+    float h = frac(id * GOLDEN_RATIO_CONJUGATE);
     return saturate(abs(frac(h + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
 }
 
@@ -60,7 +73,6 @@ struct HitSurface
 HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
 {
     HitSurface hit;
-
     hit.WorldPos = WorldRayOrigin() + WorldRayDirection() * RayTCurrent();
 
 	// ── ヒットした三角形の3頂点を取得 ───────────────────────────────────────
@@ -104,7 +116,7 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
     // ワールド空間の三角形面積（の2倍）と幾何法線
     float3 faceCross = cross(p1 - p0, p2 - p0);
     float worldArea2 = length(faceCross);
-    float3 geoNormal = faceCross / max(worldArea2, 1e-20f);
+    float3 geoNormal = faceCross / max(worldArea2, TINY_EPSILON);
 
     // テクスチャ空間の三角形面積（の2倍）[テクセル²]
     uint texWidth, texHeight;
@@ -114,7 +126,7 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
     float uvArea2 = abs(uvEdge1.x * uvEdge2.y - uvEdge1.y * uvEdge2.x) * (float) texWidth * (float) texHeight;
 
     // Δ: ワールド空間の単位長さあたりのテクセル数（の log2）。面積比を平方根にして長さの比にする
-    float delta = 0.5f * log2(max(uvArea2, 1e-20f) / max(worldArea2, 1e-20f));
+    float delta = 0.5f * log2(max(uvArea2, TINY_EPSILON) / max(worldArea2, TINY_EPSILON));
 
     // ピクセル1つ分の円錐の広がり角。投影行列の逆行列から視野角を取り出す
     //   g_ProjInv[1][1] = tan(fovY / 2)、画面の高さ = DispatchRaysDimensions().y
@@ -126,9 +138,9 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
 
     // 斜めから見るほど足跡は表面上で引き伸ばされる。|n・d| で割って補正する。
     // 0 に近いと LOD が発散するため、下限を設ける（斜めの面が過度にぼけるのを防ぐ）
-    float cosTheta = max(abs(dot(geoNormal, WorldRayDirection())), 0.05f);
+    float cosTheta = max(abs(dot(geoNormal, WorldRayDirection())), GRAZING_COS_MIN);
 
-    hit.Lod = delta + log2(max(coneWidth / cosTheta, 1e-20f));
+    hit.Lod = delta + log2(max(coneWidth / cosTheta, TINY_EPSILON));
     hit.Lod = max(hit.Lod, 0.0f); // 拡大時（負の LOD）は、最も細かいミップ0を使う
 
     // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
@@ -159,20 +171,20 @@ void ClosestHit(inout RayPayload payload,
     return;
 #elif DEBUG_VIEW == 2
     // ray cone で求めた LOD を白黒で表示する（LOD 8 で白）。遠い・斜めの面ほど明るくなる
-    payload.Color = float4((hit.Lod / 8.0f).xxx, 1.0f);
+    payload.Color = float4((hit.Lod / DEBUG_LOD_MAX).xxx, 1.0f);
     return;
 #elif DEBUG_VIEW == 3
     // 三角形ごとに色分けする（同一メッシュ内の重なりの確認用）。
     // 三角形の形をした単色の塊がきれいに並べば、重なりはない。
     // 三角形の色が細かい点状に入り混じっていれば、同じ位置にある三角形どうしが競合している。
-    payload.Color = float4(MeshColor(PrimitiveIndex() + InstanceID() * 100003u), 1.0f);
+    payload.Color = float4(MeshColor(PrimitiveIndex() + InstanceID() * DEBUG_TRI_HASH_PRIME), 1.0f);
     return;
 #elif DEBUG_VIEW == 4
     // 表面（緑）と裏面（赤）を色分けする。
     // 外側から見えるはずの場所に赤が混じっていれば、裏向きの三角形が手前に出ている。
     payload.Color = (HitKind() == HIT_KIND_TRIANGLE_FRONT_FACE)
-        ? float4(0.0f, 0.7f, 0.0f, 1.0f)
-        : float4(1.0f, 0.0f, 0.0f, 1.0f);
+        ? DEBUG_FRONT_FACE_COLOR
+        : DEBUG_BACK_FACE_COLOR;
     return;
 #endif
 
@@ -180,6 +192,8 @@ void ClosestHit(inout RayPayload payload,
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
+    surface.WorldTangent = hit.WorldTangent;
+    surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
@@ -190,28 +204,29 @@ void ClosestHit(inout RayPayload payload,
 
     // ２．各ライトの寄与を加算
     finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
-    finalColor += EvaluateSpotLight(surface, g_spotLight[0], g_Scene);
-    finalColor += EvaluateSpotLight(surface, g_spotLight[1], g_Scene);
-    finalColor += EvaluateSpotLight(surface, g_spotLight[2], g_Scene);
-
+    [unroll]
+    for (uint i = 0; i < SPOT_LIGHT_COUNT; i++)
+    {
+        finalColor += EvaluateSpotLight(surface, g_spotLight[i], g_Scene);
+    }
+    
     // ３．鏡面反射レイ
-    const uint MAX_REFLECTION_DEPTH = 1; // 1回反射
     float smoothness = saturate(1.0f - g_Material.roughness);
     float reflectStrength = smoothness * smoothness * g_Material.specularScale;
 
-    if (payload.Depth < MAX_REFLECTION_DEPTH && reflectStrength > 0.02f)
+    if (payload.Depth < MAX_REFLECTION_DEPTH && reflectStrength > REFLECT_STRENGTH_MIN)
     {
     	// フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
-        float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), surface.Albedo, g_Material.metallic);
+        float3 F0 = lerp(DIELECTRIC_F0, surface.Albedo, g_Material.metallic);
         float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
-        float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, 5.0f);
+        float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, FRESNEL_POWER);
 
         // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度に確保)
         RayDesc reflRay;
-        reflRay.Origin = surface.WorldPos + hit.Normal * 0.05f;
+        reflRay.Origin = surface.WorldPos + hit.Normal * REFLECT_NORMAL_BIAS;
         reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
-        reflRay.TMin = 0.001f;
-        reflRay.TMax = 10000.0f;
+        reflRay.TMin = RAY_TMIN;
+        reflRay.TMax = RAY_TMAX;
 
         RayPayload reflPayload;
         reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -220,10 +235,10 @@ void ClosestHit(inout RayPayload payload,
         TraceRay(
         	g_Scene,
         	RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-        	0xFF,
-        	0,
-        	1,
-        	0,
+        	INSTANCE_MASK_ALL,
+        	RAY_CONTRIB_PRIMARY,
+        	GEOM_STRIDE_PRIMARY,
+        	MISS_INDEX_PRIMARY,
         	reflRay,
         	reflPayload);
         
@@ -244,6 +259,8 @@ void ClosestHit_Hair(inout RayPayload payload,
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
+    surface.WorldTangent = hit.WorldTangent;
+    surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
@@ -254,46 +271,12 @@ void ClosestHit_Hair(inout RayPayload payload,
 
     // ２．各ライトの寄与を加算
     finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
-    finalColor += EvaluateSpotLight_Hair(surface, g_spotLight[0], g_Scene);
-    finalColor += EvaluateSpotLight_Hair(surface, g_spotLight[1], g_Scene);
-    finalColor += EvaluateSpotLight_Hair(surface, g_spotLight[2], g_Scene);
-
-    // ３．鏡面反射レイ
-    //const uint MAX_REFLECTION_DEPTH = 1; // 1回反射
-    //float smoothness = saturate(1.0f - g_Material.roughness);
-    //float reflectStrength = smoothness * smoothness * g_Material.specularScale;
-
-    //if (payload.Depth < MAX_REFLECTION_DEPTH && reflectStrength > 0.02f)
-    //{
-    //	// フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
-    //    float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), surface.Albedo, g_Material.metallic);
-    //    float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
-    //    float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, 5.0f);
-
-    //    // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度に確保)
-    //    RayDesc reflRay;
-    //    reflRay.Origin = surface.WorldPos + hit.Normal * 0.05f;
-    //    reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
-    //    reflRay.TMin = 0.001f;
-    //    reflRay.TMax = 10000.0f;
-
-    //    RayPayload reflPayload;
-    //    reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
-    //    reflPayload.Depth = payload.Depth + 1;
-
-    //    TraceRay(
-    //    	g_Scene,
-    //    	RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-    //    	0xFF,
-    //    	0,
-    //    	1,
-    //    	0,
-    //    	reflRay,
-    //    	reflPayload);
-        
-    //    finalColor += reflPayload.Color.rgb * fresnel * reflectStrength;
-    //}
-
+    [unroll]
+    for (uint i = 0; i < SPOT_LIGHT_COUNT; i++)
+    {
+        finalColor += EvaluateSpotLight_Hair(surface, g_spotLight[i], g_Scene);
+    }
+    
     payload.Color = float4(finalColor, 1.0f);
 }
 
@@ -306,15 +289,19 @@ void ClosestHit_Eye(inout RayPayload payload,
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
+    surface.WorldTangent = hit.WorldTangent;
+    surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
 
     // 例：目専用ライティング
     float3 finalColor = surface.Albedo * g_AmbientColor;
-    finalColor += EvaluateSpotLight(surface, g_spotLight[0], g_Scene);
-    finalColor += EvaluateSpotLight(surface, g_spotLight[1], g_Scene);
-    finalColor += EvaluateSpotLight(surface, g_spotLight[2], g_Scene);
-
+    [unroll]
+    for (uint i = 0; i < SPOT_LIGHT_COUNT; i++)
+    {
+        finalColor += EvaluateSpotLight(surface, g_spotLight[i], g_Scene);
+    }
+    
     payload.Color = float4(finalColor, 1.0f);
 }

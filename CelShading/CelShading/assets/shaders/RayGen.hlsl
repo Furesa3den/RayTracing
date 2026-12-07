@@ -6,6 +6,8 @@
 
 #include "Common.hlsli"
 
+static const float PIXEL_CENTER_OFFSET = 0.5f; // ピクセルの中央座標へ合わせるオフセット
+
 // グローバルルートシグネチャと対応するバインディング
 RWTexture2D<float4>           g_Output : register(u0); // 出力画像
 RaytracingAccelerationStructure g_TLAS : register(t0); // TLAS
@@ -17,7 +19,7 @@ void RayGen()
     uint2  launchDim   = DispatchRaysDimensions().xy;
 
     // NDC 座標 [-1, 1] に変換（Y 軸は反転）
-    float2 ndc = ((float2(launchIndex) + 0.5f) / float2(launchDim)) * 2.0f - 1.0f;
+    float2 ndc = ((float2(launchIndex) + PIXEL_CENTER_OFFSET) / float2(launchDim)) * 2.0f - 1.0f;
     ndc.y = -ndc.y;
 
     // レイの始点・方向をビュー空間 → ワールド空間に変換
@@ -33,12 +35,12 @@ void RayGen()
     RayDesc ray;
     ray.Origin    = rayOriginWorld;
     ray.Direction = rayDirection;
-    ray.TMin      = 0.001f;
-    ray.TMax      = 10000.0f;
+    ray.TMin      = RAY_TMIN;
+    ray.TMax      = RAY_TMAX;
 
     RayPayload payload;
     payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
-    payload.Depth = 0;
+    payload.Depth = 0u;
 
     // 背面カリング: レイに対して裏向きの三角形を無視する。
     // このモデルには、外側の面とは別に、裏返した内張りの面（スカートのチェック柄など）がある。
@@ -57,10 +59,10 @@ void RayGen()
     TraceRay(
         g_TLAS,
         rayFlags,
-        0xFF,               // InstanceMask: 全インスタンス対象
-        0,                  // HitGroupIndex
-        1,                  // HitGroupStride
-        0,                  // MissIndex
+        INSTANCE_MASK_ALL,      // InstanceMask: 全インスタンス対象
+        RAY_CONTRIB_PRIMARY,    // HitGroupIndex
+        GEOM_STRIDE_PRIMARY,    // HitGroupStride
+        MISS_INDEX_PRIMARY,     // MissIndex
         ray,
         payload);
 

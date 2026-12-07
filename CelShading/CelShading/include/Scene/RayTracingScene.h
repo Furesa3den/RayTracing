@@ -52,77 +52,80 @@ struct alignas(256) RayTracingCB {
 // ─────────────────────────────────────────────────────────────────────────────
 class RayTracingScene : public Scene {
 public:
-    bool Init()   override;
-    void Update() override;
-    void Draw()   override;
+	bool Init()   override;
+	void Update() override;
+	void Draw()   override;
 
 private:
-    // ── モデルデータ ──────────────────────────────────────────────────────────
-    // 表示するモデル数
-    static constexpr UINT kModelCount = 2;
-    Objects::Model* m_models[kModelCount] = {};
-    // 各モデルの先頭メッシュの通し番号（BLAS・ヒットグループ・ディスクリプタ共通のインデックス）
-    UINT m_meshBase[kModelCount] = {};
-    // 全モデルの合計メッシュ数
-    UINT m_totalMeshes = 0;
+	// ── モデルデータ ──────────────────────────────────────────────────────────
+	// 表示するモデル数
+	static constexpr UINT kModelCount = 2;
+	Objects::Model* m_models[kModelCount] = {};
+	// 各モデルの先頭メッシュの通し番号（BLAS・ヒットグループ・ディスクリプタ共通のインデックス）
+	UINT m_meshBase[kModelCount] = {};
+	// 全モデルの合計メッシュ数
+	UINT m_totalMeshes = 0;
 
-    // ── カメラ / 定数バッファ ─────────────────────────────────────────────────
-    ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
-    Objects::Camera* m_camera = nullptr;
-    float m_distance = 0.0f;
+	// ── カメラ / 定数バッファ ─────────────────────────────────────────────────
+	ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
+	Objects::Camera* m_camera = nullptr;
+	float m_distance = 0.0f;
 
-    // ── ライト ─────────────────────────────────────────────────
-    DirectionalLightCB m_dirLightCB = {};
-    SpotLightCB m_spotLightCB[3] = {};
+	// ── ライト ─────────────────────────────────────────────────
+	DirectionalLightCB m_dirLightCB = {};
+	SpotLightCB m_spotLightCB[3] = {};
 
-    // ── アクセラレーション構造 ────────────────────────────────────────────────
-    // BLAS: メッシュ1本ごとに1つ
-    std::vector<ComPtr<ID3D12Resource>> m_blas;
-    // TLAS: シーン全体を1つにまとめる
-    ComPtr<ID3D12Resource> m_tlas;
-    ComPtr<ID3D12Resource> m_tlasScratch;
-    // インスタンスデスク（TLASビルドの入力）
-    ComPtr<ID3D12Resource> m_instanceDescBuffer;
-    D3D12_RAYTRACING_INSTANCE_DESC* m_mappedInstanceDescs = nullptr;
-    D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC m_tlasBuildDesc = {};
+	// ── アクセラレーション構造 ────────────────────────────────────────────────
+	// BLAS: メッシュ1本ごとに1つ
+	std::vector<ComPtr<ID3D12Resource>> m_blas;
+	std::vector<ComPtr<ID3D12Resource>> m_blasScratch;
+	std::vector<D3D12_RAYTRACING_GEOMETRY_DESC> m_blasGeomDescs;
+	std::vector<D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC> m_blasBuildDescs;
+	// TLAS: シーン全体を1つにまとめる
+	ComPtr<ID3D12Resource> m_tlas;
+	ComPtr<ID3D12Resource> m_tlasScratch;
+	ComPtr<ID3D12Resource> m_instanceDescBuffer;
+	D3D12_RAYTRACING_INSTANCE_DESC* m_mappedInstanceDescs = nullptr;
+	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC m_tlasBuildDesc = {};
 
-    bool BuildBLAS(); // 全メッシュのBLASを構築
-    bool BuildTLAS(); // TLASを構築
-    void UpdateTLAS(ID3D12GraphicsCommandList4* cmd);
+	bool BuildBLAS(); // 全メッシュのBLASを構築
+	void UpdateBLAS(ID3D12GraphicsCommandList4* cmd);
+	bool BuildTLAS(); // TLASを構築
+	void UpdateTLAS(ID3D12GraphicsCommandList4* cmd);
 
-    // ── レイトレーシングパイプライン + シェーダーテーブル ───────────────────────────────────────────
-    RayTracingPipeline m_pipeline;
+	// ── レイトレーシングパイプライン + シェーダーテーブル ───────────────────────────────────────────
+	RayTracingPipeline m_pipeline;
 
-    // ── 出力バッファ（UAV） ───────────────────────────────────────────────────
-    ComPtr<ID3D12Resource>      m_outputBuffer;  // レイトレの書き込み先（UAV）
-    D3D12_CPU_DESCRIPTOR_HANDLE m_outputUAVCpuHandle = {};
-    D3D12_GPU_DESCRIPTOR_HANDLE m_outputUAVGpuHandle = {};
+	// ── 出力バッファ（UAV） ───────────────────────────────────────────────────
+	ComPtr<ID3D12Resource>      m_outputBuffer;  // レイトレの書き込み先（UAV）
+	D3D12_CPU_DESCRIPTOR_HANDLE m_outputUAVCpuHandle = {};
+	D3D12_GPU_DESCRIPTOR_HANDLE m_outputUAVGpuHandle = {};
 
-    // DXR用ディスクリプタヒープ（UAV・TLAS SRV・CB を1本に集約）
-    ComPtr<ID3D12DescriptorHeap> m_dxrDescHeap;
-    UINT                         m_dxrDescIncrementSize = 0;
+	// DXR用ディスクリプタヒープ（UAV・TLAS SRV・CB を1本に集約）
+	ComPtr<ID3D12DescriptorHeap> m_dxrDescHeap;
+	UINT                         m_dxrDescIncrementSize = 0;
 
-    // ヒープ内の各スロット（番号）
-    // グローバルヒープ: UAV(0), TLAS(1) の固定2枠 + メッシュごとのテクスチャ(2～)
-    enum DxrHeapSlot : UINT {
-        SLOT_OUTPUT_UAV  = 0,  // 出力画像 UAV
-        SLOT_TLAS_SRV    = 1,  // TLAS SRV
-        SLOT_TEX_BEGIN   = 2,  // メッシュ用SRVの先頭
-        SLOT_PER_MESH    = 3,  // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
-    };
+	// ヒープ内の各スロット（番号）
+	// グローバルヒープ: UAV(0), TLAS(1) の固定2枠 + メッシュごとのテクスチャ(2～)
+	enum DxrHeapSlot : UINT {
+		SLOT_OUTPUT_UAV = 0,  // 出力画像 UAV
+		SLOT_TLAS_SRV = 1,  // TLAS SRV
+		SLOT_TEX_BEGIN = 2,  // メッシュ用SRVの先頭
+		SLOT_PER_MESH = 3,  // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
+	};
 
-    bool CreateOutputBuffer();
-    bool CreateDxrDescriptorHeap();
-    void UpdateDescriptors();
+	bool CreateOutputBuffer();
+	bool CreateDxrDescriptorHeap();
+	void UpdateDescriptors();
 
-    // ── ヘルパー ──────────────────────────────────────────────────────────────
-    // GPU上にバッファを確保する汎用ヘルパー
-    static ComPtr<ID3D12Resource> CreateBuffer(
-        UINT64 size,
-        D3D12_RESOURCE_FLAGS flags,
-        D3D12_RESOURCE_STATES initialState,
-        D3D12_HEAP_TYPE heapType = D3D12_HEAP_TYPE_DEFAULT);
+	// ── ヘルパー ──────────────────────────────────────────────────────────────
+	// GPU上にバッファを確保する汎用ヘルパー
+	static ComPtr<ID3D12Resource> CreateBuffer(
+		UINT64 size,
+		D3D12_RESOURCE_FLAGS flags,
+		D3D12_RESOURCE_STATES initialState,
+		D3D12_HEAP_TYPE heapType = D3D12_HEAP_TYPE_DEFAULT);
 
-    // コマンドを即時実行して完了を待つ（AS構築用）
-    void ExecuteAndWait();
+	// コマンドを即時実行して完了を待つ（AS構築用）
+	void ExecuteAndWait();
 };

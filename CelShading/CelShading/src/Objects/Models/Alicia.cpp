@@ -32,11 +32,11 @@ namespace Objects::Models
 
 		constexpr MaterialParam kMatHair = {
 			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.50f,
-			.metallic = 0.10f,
-			.specularScale = 0.30f,
-			.sheen = 0.18f,
-			.wrap = 0.30f,
+			.roughness = 0.35f,
+			.metallic = 0.03f,
+			.specularScale = 0.60f,
+			.sheen = 0.12f,
+			.wrap = 0.25f,
 			.sheenColor = {1.0f, 0.85f, 0.65f},
 			.fabricFreq = 0.0f
 		};
@@ -52,13 +52,36 @@ namespace Objects::Models
 			.fabricFreq = 500.0f
 		};
 
+		constexpr MaterialParam kMatRibon = {
+			.emissive = {0.0f, 0.0f, 0.0f},
+			.roughness = 0.60f,
+			.metallic = 0.04f,
+			.specularScale = 0.02f,
+			.sheen = 0.60f,
+			.wrap = 0.25f,
+			.sheenColor = {1.0f, 1.0f, 1.0f},
+			.fabricFreq = 500.0f
+		};
+
 		constexpr MeshConfig kMeshConfig[] = {
-			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair},
-			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatSkin},
-			{L"assets/models/Alicia/Texture/Alicia_wear.tga", kMatClothing},
-			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin},
+			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 髪
+			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 前髪ハイライト
+			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatRibon}, // リボン
+			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 内側髪
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatSkin}, // 肌_全身
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing}, // ハーネス、パンツ
+			{L"assets/models/Alicia/Texture/Alicia_wear.tga", kMatClothing}, // 服
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing}, // 靴
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing}, // チョーカー
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin}, // 肌_顔
 			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin, ShaderType::Eye}, // 白目
-			{L"assets/models/Alicia/Texture/Alicia_eye.tga", kMatEye},
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin}, // まつ毛
+			{L"assets/models/Alicia/Texture/Alicia_eye.tga", kMatEye}, // 瞳
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin},
+			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
+			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
+			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
+			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
 			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
 		};
 	}
@@ -68,7 +91,7 @@ namespace Objects::Models
 	{
 		for (int i = 0; i < m_meshes.size(); i++)
 		{
-			if (std::size(kMeshConfig) < i) {
+			if (i < std::size(kMeshConfig)) {
 				m_materialParams[i] = kMeshConfig[i].material;
 				m_shaderTypes[i] = kMeshConfig[i].shaderType;
 			}
@@ -89,10 +112,13 @@ namespace Objects::Models
 
 		for (size_t i = 0; i < m_meshes.size(); i++)
 		{
-			auto mainTex = Texture2D::Get(kMeshConfig[i].texPath);
+			auto path = kMeshConfig[i].texPath != nullptr
+				? kMeshConfig[i].texPath
+				: L">_< NotFound";
+			auto mainTex = Texture2D::Get(path);
 
 			if (!mainTex) {
-				DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, kMeshConfig[i].texPath);
+				DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, path);
 				continue;
 			}
 

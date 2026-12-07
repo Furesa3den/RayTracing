@@ -51,6 +51,9 @@ namespace Objects
 			UINT meshBase,
 			const std::vector<ComPtr<ID3D12Resource>>& blas);
 
+		// ボーン行列の計算→頂点変形→VB更新
+		void UpdateSkinning();
+
 		std::vector<Mesh>& GetMeshes();
 		std::vector<VertexBuffer*>& GetVertexBuffers();
 		std::vector<IndexBuffer*>& GetIndexBuffers();
@@ -58,6 +61,8 @@ namespace Objects
 		std::vector<MaterialParam>& GetMaterialParams();
 		std::vector<ShaderType>& GetShaderTypes();
 		const Skeleton& GetSkeleton() const;
+
+		bool HasSkeleton() const;
 
 	protected:
 		bool CreateVertexBuffer();
@@ -73,5 +78,7 @@ namespace Objects
 		std::vector<MaterialParam> m_materialParams;
 		std::vector<ShaderType> m_shaderTypes;
 		Skeleton m_skeleton;
+		std::vector<DirectX::XMFLOAT4X4> m_boneMatrices; // 計算済みのボーン行列
+		std::vector<std::vector<Vertex>> m_skinnedVertices; // 変形後頂点の作業バッファ
 	};
 }

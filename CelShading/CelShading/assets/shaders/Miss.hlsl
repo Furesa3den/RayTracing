@@ -5,6 +5,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #include "Common.hlsli"
 
+// 背景グラデーションの色定義
+static const float3 SKY_HORIZON_COLOR = float3(0.5f, 0.5f, 0.5f); // 下側(地平線寄り・薄いグレー)
+static const float3 SKY_ZENITH_COLOR = float3(0.3f, 0.5f, 0.8f); // 上側(天頂寄り・薄いブルー)
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  ミスシェーダー (MissShaderIndex = 0)
 //  レイがどのジオメトリにも当たらなかった場合に呼ばれる。
@@ -15,7 +19,7 @@ void Miss(inout RayPayload payload)
 {
     // 下から上へ薄いグレー → 薄いブルーのグラデーション
     float t = WorldRayDirection().y * 0.5f + 0.5f;
-    float3 sky = lerp(float3(0.5f, 0.5f, 0.5f), float3(0.3f, 0.5f, 0.8f), t);
+    float3 sky = lerp(SKY_HORIZON_COLOR, SKY_ZENITH_COLOR, t);
     payload.Color = float4(sky, 1.0f);
 }
 

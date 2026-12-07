@@ -8,12 +8,16 @@
 #include <d3dx12.h>
 #include <filesystem>
 
+#include <assimp/config.h>
+
 namespace fs = std::filesystem;
 
 namespace {
+	using namespace DirectX;
+
 	// aiMatrix4x4 → DirectXMath用XMFLOAT4x4(転地して変換)
-	DirectX::XMFLOAT4X4 ConvertMatrix(const aiMatrix4x4& m) {
-		return DirectX::XMFLOAT4X4(
+	XMFLOAT4X4 ConvertMatrix(const aiMatrix4x4& m) {
+		return XMFLOAT4X4(
 			m.a1, m.b1, m.c1, m.d1,
 			m.a2, m.b2, m.c2, m.d2,
 			m.a3, m.b3, m.c3, m.d3,
@@ -29,6 +33,70 @@ namespace {
 				skin.BoneWeights[i] = weight;
 				return;
 			}
+		}
+	}
+
+	// 最初にメッシュを持つaiNodeのグローバル変換行列を取得する
+	// （PreTransformVerticesが頂点へ適用するZ-up→Y-up変換と同一）
+	bool FindMeshNodeTransform(
+		const aiNode* node,
+		const XMMATRIX& parentGlobal,
+		XMMATRIX& outTransform)
+	{
+		XMFLOAT4X4 localF = ConvertMatrix(node->mTransformation);
+		XMMATRIX global = XMLoadFloat4x4(&localF) * parentGlobal;
+
+		if(node->mNumMeshes > 0){
+			outTransform = global;
+			return true;
+		}
+
+		for(unsigned int c= 0; c<node->mNumChildren; ++c){
+			if(FindMeshNodeTransform(node->mChildren[c], global, outTransform)) return true;
+		}
+
+		return false;
+	}
+
+	// OffsetMatrix(正確なバインドポーズ)から各ノードの初期LocalTransformを再構築する
+	void FixBindPoseLocalTransforms(Skeleton& skeleton, const XMMATRIX& meshToWorld){
+		const size_t nodeCount = skeleton.Nodes.size();
+		if (nodeCount == 0 || skeleton.Bones.empty()) return;
+
+		// 1．全ノードの正しいバインド時グローバル行列を求める
+		std::vector<XMMATRIX> correctGlobal(nodeCount);
+		for(size_t i = 0; i<nodeCount; ++i){
+			const auto& node = skeleton.Nodes[i];
+			if(node.BoneIndex >= 0 && static_cast<size_t>(node.BoneIndex)<skeleton.Bones.size()){
+				XMMATRIX offset = XMLoadFloat4x4(&skeleton.Bones[node.BoneIndex].OffsetMatrix);
+				XMVECTOR det;
+				XMMATRIX invOffset = XMMatrixInverse(&det, offset);
+				correctGlobal[i] = invOffset * meshToWorld;
+			}
+			else {
+				// ボーンに対応しない中間ノードは元のローカル変換を累積
+				XMMATRIX local = XMLoadFloat4x4(&node.LocalTransform);
+				if(node.ParentIndex >= 0){
+					correctGlobal[i] = local * correctGlobal[node.ParentIndex];
+				}
+				else{
+					correctGlobal[i] = local;
+				}
+			}
+		}
+
+		// 2．正しいグローバル行列から各ノードのLocalTransformを逆算して上書きする
+		for(size_t i = 0; i<nodeCount; ++i){
+			auto& node = skeleton.Nodes[i];
+			XMMATRIX newLocal = correctGlobal[i];
+			if(node.ParentIndex >= 0){
+				XMVECTOR det;
+				XMMATRIX invParent = XMMatrixInverse(&det, correctGlobal[node.ParentIndex]);
+				if(fabsf(XMVectorGetX(det))>1e-8f){
+					newLocal = correctGlobal[i] * invParent;
+				}
+			}
+			XMStoreFloat4x4(&node.LocalTransform, newLocal);
 		}
 	}
 }
@@ -91,6 +159,7 @@ bool AssimpLoader::Load(ImportSettings settings) {
 		flag |= aiProcess_OptimizeMeshes;
 	}
 
+	importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 	auto scene = importer.ReadFile(path.c_str(), flag);
 
 	if (scene == nullptr) {
@@ -109,6 +178,7 @@ bool AssimpLoader::Load(ImportSettings settings) {
 		DirectX::XMFLOAT4X4 rootMat = ConvertMatrix(scene->mRootNode->mTransformation);
 		DirectX::XMMATRIX invRoot = DirectX::XMMatrixInverse(nullptr, DirectX::XMLoadFloat4x4(&rootMat));
 		DirectX::XMStoreFloat4x4(&settings.skeleton->GlobalInverseTransform, invRoot);
+
 	}
 
 	// メッシュ・ボーン・テクスチャ読み込み
@@ -117,7 +187,7 @@ bool AssimpLoader::Load(ImportSettings settings) {
 	for (size_t i = 0;i < meshes.size(); ++i) {
 		const auto pMesh = scene->mMeshes[i];
 		LoadMesh(meshes[i], pMesh, inverseU, inverseV, settings.skeleton);
-		
+
 		if (pMesh->mMaterialIndex < scene->mNumMaterials) {
 			const auto pMaterial = scene->mMaterials[pMesh->mMaterialIndex];
 			LoadTexture(settings.filename, meshes[i], pMaterial);
@@ -129,6 +199,11 @@ bool AssimpLoader::Load(ImportSettings settings) {
 
 	if (settings.skeleton != nullptr && scene->mRootNode != nullptr) {
 		LoadNodeHierarchy(scene->mRootNode, -1, *settings.skeleton);
+
+		DirectX::XMMATRIX meshToWorldId = DirectX::XMMatrixIdentity();
+		if(FindMeshNodeTransform(scene->mRootNode, DirectX::XMMatrixIdentity(), meshToWorldId)){
+			FixBindPoseLocalTransforms(*settings.skeleton, meshToWorldId);
+		}
 	}
 
 	return true;
@@ -217,7 +292,7 @@ void AssimpLoader::LoadBones(Mesh& dst, const aiMesh* src, Skeleton& skeleton) {
 			}
 		}
 	}
-	
+
 }
 
 void AssimpLoader::LoadNodeHierarchy(const aiNode* node, int parentIndex, Skeleton& skeleton) {

@@ -47,6 +47,14 @@ VertexBuffer::VertexBuffer(size_t size, size_t stride, const void* pInitData) {
 	m_IsValid = true;
 }
 
+void VertexBuffer::Update(const void* data, size_t size){
+	void* pMapped = nullptr;
+	if (SUCCEEDED(m_pBuffer->Map(0, nullptr, &pMapped))){
+		memcpy(pMapped, data, size);
+		m_pBuffer->Unmap(0, nullptr);
+	}
+}
+
 D3D12_VERTEX_BUFFER_VIEW VertexBuffer::View() const { return m_View; }
 
 bool VertexBuffer::IsValid() { return m_IsValid; }

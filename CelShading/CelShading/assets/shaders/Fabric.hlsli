@@ -12,6 +12,12 @@ static const float WEAVE_ALBEDO_AMP = 0.01f; // 織り目によるアルベド�
 static const float DELIGHT_GAMMA = 0.88f; // 暗部を持ち上げるガンマ値 (<1.0 で影を和らげる)
 static const float DELIGHT_BLEND = 0.15f; // 元の色と影緩和後の色のブレンド率
 
+// ── Oren-Nayar 定性近似モデルの理論係数 ────────────────────────────────────
+static const float OREN_NAYAR_A_SCALE = 0.50f; // ベース拡散項Aの減衰係数
+static const float OREN_NAYAR_A_OFFSET = 0.33f; // ベース拡散項Aの分母オフセット
+static const float OREN_NAYAR_B_SCALE = 0.45f; // 後方散乱項Bの強度係数
+static const float OREN_NAYAR_B_OFFSET = 0.09f; // 後方散乱項Bの分母オフセット
+
 // ── 起毛の輪郭光沢（Sheen） ───────────────────────────────────────────────
 static const float SHEEN_RIM_POWER = 4.0f; // 輪郭光沢の鋭さ（大きいほど縁だけに細く光る）
 static const float SHEEN_DARK_BASE = 0.25f; // 影側でも残す起毛光沢の最低割合 (0.25～1.0)
@@ -84,8 +90,8 @@ float ComputeOrenNayarDiffuse(
 	float wrap)
 {
     float sigma2 = roughness * roughness;
-    float A = 1.0f - 0.5f * (sigma2 / (sigma2 + 0.33f));
-    float B = 0.45f * (sigma2 / (sigma2 + 0.09f));
+    float A = 1.0f - OREN_NAYAR_A_SCALE * (sigma2 / (sigma2 + OREN_NAYAR_A_OFFSET));
+    float B = OREN_NAYAR_B_SCALE * (sigma2 / (sigma2 + OREN_NAYAR_B_OFFSET));
 
     float rawNdotL = dot(normal, lightDir);
     float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
@@ -103,7 +109,7 @@ float ComputeOrenNayarDiffuse(
     float sinBeta = sqrt(max(0.0f, 1.0f - cosBeta * cosBeta));
 
     // NdotL / max(cosBeta, 0.05f)は必ず0.0～1.0に収まるため輪郭で発散しない
-    float ndotTanBeta = sinBeta * (NdotL / max(cosBeta, 0.05f));
+    float ndotTanBeta = sinBeta * (NdotL / max(cosBeta, GRAZING_COS_MIN));
 	
     return A * wrappedNdotL + B * max(0.0f, cosPhi) * sinAlpha * ndotTanBeta;
 }
@@ -116,10 +122,7 @@ float3 EvaluateFabricSheen(
     float wrappedNdotL,
     MaterialParam mat)
 {
-    if (mat.sheen <= 0.0f)
-    {
-        return float3(0.0f, 0.0f, 0.0f);
-    }
+    if (mat.sheen <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
 
     float NdotV = max(dot(normal, viewDir), 0.0f);
     float lightFactor = lerp(SHEEN_DARK_BASE, 1.0f, wrappedNdotL);
@@ -132,10 +135,7 @@ float3 EvaluateFabricSheen(
 // 環境光用のうっすらした起毛光沢
 float3 EvaluateAmbientSheen(float3 normal, float3 viewDir, MaterialParam mat)
 {
-    if (mat.sheen <= 0.0f)
-    {
-        return float3(0.0f, 0.0f, 0.0f);
-    }
+    if (mat.sheen <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
 
     float NdotV = max(dot(normal, viewDir), 0.0f);
     return mat.sheenColor
