@@ -15,15 +15,16 @@ static const float3 HAIR_POLE_FALLBACK = float3(0.0f, 0.0f, 1.0f); // 頭頂部(
 
 // ── 1次ハイライト（表面反射：白っぽく細い芯の帯） ─────────────────────────
 static const float HAIR_SPEC1_SHIFT = -0.05f; // 帯の上下位置(負で上寄り/正で下寄り)
-static const float HAIR_SPEC1_EXPONENT = 80.0f; // 帯の細さ(大きいほど鋭く細い)
-static const float HAIR_SPEC1_SCALE = 0.30f; // 強さ
+static const float HAIR_SPEC1_EXPONENT = 100.0f; // 帯の細さ(大きいほど鋭く細い)
+static const float HAIR_SPEC1_SCALE = 0.16f; // 強さ
+static const float HAIR_SPEC1_WHITE_BLEND = 0.30f; // 髪色に混ぜる白の割合(1.0=純白)
 static const float3 HAIR_SPEC1_COLOR = float3(1.0f, 0.98f, 0.95f);
 
 // ── 2次ハイライト（内部散乱：髪色が乗った太めの帯） ───────────────────────
 static const float HAIR_SPEC2_SHIFT = -0.18f; // 1次ハイライト寄り少しずらす
 static const float HAIR_SPEC2_EXPONENT = 24.0f; // 1次寄り太く広げる
-static const float HAIR_SPEC2_SCALE = 0.40f; // 強さ
-static const float HAIR_SPEC2_ALBEDO_BOOST = 1.25f; // 髪色を少し明るくして乗せる倍率
+static const float HAIR_SPEC2_SCALE = 0.20f; // 強さ
+static const float HAIR_SPEC2_ALBEDO_BOOST = 1.00f; // 髪色を少し明るくして乗せる倍率
 
 // ── 毛束のギザつき（シフトマップ代用の簡易ノイズ） ─────────────────────────
 static const float HAIR_JITTER_FREQ = 35.0f; // 毛束の細かさ(大きいほど細かいギザ付き)
@@ -134,7 +135,9 @@ float3 EvaluateHairSpecular(
     // 光が正面から当たる面だけ自然に浮かび上がらせるマスク
     float lightMask = smoothstep(HAIR_SPEC_WRAP_MIN, HAIR_SPEC_WRAP_MAX, rawNdotL);
     
-    float3 primary = HAIR_SPEC1_COLOR * (spec1 * HAIR_SPEC1_SCALE);
+    // 1次ハイライトの色を髪色ベースに馴染ませる(純白による白浮き防止)
+    float3 primaryColor = lerp(albedo, HAIR_SPEC1_COLOR, HAIR_SPEC1_WHITE_BLEND);
+    float3 primary = primaryColor * (spec1 * HAIR_SPEC1_SCALE);
     float3 secondary = (albedo * HAIR_SPEC2_ALBEDO_BOOST) * (spec2 * HAIR_SPEC2_SCALE);
     
     return (primary + secondary) * specularScale * lightMask;
