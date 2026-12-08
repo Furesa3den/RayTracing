@@ -33,10 +33,10 @@ namespace Objects::Models
 		constexpr MaterialParam kMatHair = {
 			.emissive = {0.0f, 0.0f, 0.0f},
 			.roughness = 0.35f,
-			.metallic = 0.03f,
-			.specularScale = 0.60f,
-			.sheen = 0.12f,
-			.wrap = 0.25f,
+			.metallic = 0.05f,
+			.specularScale = 0.35f,
+			.sheen = 0.05f,
+			.wrap = 0.20f,
 			.sheenColor = {1.0f, 0.85f, 0.65f},
 			.fabricFreq = 0.0f
 		};
@@ -65,7 +65,7 @@ namespace Objects::Models
 
 		constexpr MeshConfig kMeshConfig[] = {
 			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 髪
-			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 前髪ハイライト
+			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 前髪
 			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatRibon}, // リボン
 			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 内側髪
 			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatSkin}, // 肌_全身

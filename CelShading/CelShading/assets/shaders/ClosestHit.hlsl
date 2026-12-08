@@ -255,6 +255,9 @@ void ClosestHit_Hair(inout RayPayload payload,
 {
     HitSurface hit = FetchHitSurface(attr);
     
+    // 毛束・繊維の凹凸と縦筋を法線・アルベドに適用
+    ApplyHairDetail(hit.UV, hit.Lod, hit.WorldTangent, hit.Normal, hit.Albedo);
+    
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
