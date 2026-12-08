@@ -122,7 +122,7 @@ float3 EvaluateFabricSheen(
     float wrappedNdotL,
     MaterialParam mat)
 {
-    if (mat.sheen <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (mat.sheen <= 0.0f) { return 0.0f.xxx; }
 
     float NdotV = max(dot(normal, viewDir), 0.0f);
     float lightFactor = lerp(SHEEN_DARK_BASE, 1.0f, wrappedNdotL);
@@ -135,7 +135,7 @@ float3 EvaluateFabricSheen(
 // 環境光用のうっすらした起毛光沢
 float3 EvaluateAmbientSheen(float3 normal, float3 viewDir, MaterialParam mat)
 {
-    if (mat.sheen <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (mat.sheen <= 0.0f) { return 0.0f.xxx; }
 
     float NdotV = max(dot(normal, viewDir), 0.0f);
     return mat.sheenColor

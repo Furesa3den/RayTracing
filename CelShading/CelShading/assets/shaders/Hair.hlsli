@@ -184,7 +184,7 @@ float3 EvaluateHairSpecular(
     float3 viewDir, float3 lightDir,
     float3 albedo, float rawNdotL, float specularScale)
 {
-    if (specularScale <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (specularScale <= 0.0f) { return 0.0f.xxx; }
     
     float3 strandDir = ComputeHairStrandDir(normal, worldTangent);
     float jitter = ComputeHairShiftJitter(uv);
@@ -216,7 +216,7 @@ float3 EvaluateHairRim(
     float3 albedo, float wrappedNdotL,
     MaterialParam mat)
 {
-    if (mat.sheen <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (mat.sheen <= 0.0f) { return 0.0f.xxx; }
     
     float NdotV = saturate(dot(normal, viewDir));
     float rim = pow(1.0f - NdotV, HAIR_RIM_POWER);

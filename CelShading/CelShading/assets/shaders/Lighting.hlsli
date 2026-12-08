@@ -62,7 +62,7 @@ float3 EvaluateDirectionalLight(
 	DirectionalLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
 
     float3 toLight = -light.Direction;
     float NdotL = max(dot(surface.Normal, toLight), 0.0f);
@@ -73,7 +73,7 @@ float3 EvaluateDirectionalLight(
     // 平行光源は無限遠にあるが目、Tmaxに十分大きな値を指定する
     if (TraceShadowRay(scene, surface.WorldPos, surface.Normal, toLight, RAY_TMAX))
     {
-        return float3(0.0f, 0.0f, 0.0f);
+        return 0.0f.xxx;
     }
     
     return surface.Albedo * light.Color * light.Intensity * NdotL;
@@ -85,24 +85,24 @@ float3 EvaluateSpotLight(
 	SpotLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
 
     float3 toLight = light.Position - surface.WorldPos;
     float distance = length(toLight);
 
     // 距離外なら早期リターン
-    if (distance > light.Range) { return float3(0.0f, 0.0f, 0.0f); }
+    if (distance > light.Range) { return 0.0f.xxx; }
 
     float3 L = toLight / distance;
     
     // (rawNdotLが-wrapより大きい範囲まで光を回り込ませる)
     float rawNdotL = dot(surface.Normal, L);
     float wrap = surface.Material.wrap;
-    if (rawNdotL + wrap <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (rawNdotL + wrap <= 0.0f) { return 0.0f.xxx; }
     
     float theta = dot(-L, light.Direction);
     // 照射角外なら早期リターン
-    if (theta < light.OuterCos) { return float3(0.0f, 0.0f, 0.0f); }
+    if (theta < light.OuterCos) { return 0.0f.xxx; }
 
     // 2．シャドウ判定
     // 全ての条件を通過した場合のみシャドウレイを発射
@@ -110,7 +110,7 @@ float3 EvaluateSpotLight(
     if (rawNdotL > 0.0f
     	&& TraceShadowRay(scene, surface.WorldPos, surface.Normal, L, distance))
     {
-        return float3(0.0f, 0.0f, 0.0f);
+        return 0.0f.xxx;
     }
 
     // 距離減衰
@@ -150,13 +150,13 @@ float3 EvaluateSpotLight_Hair(
 	SpotLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
 
     float3 toLight = light.Position - surface.WorldPos;
     float distance = length(toLight);
 
     // 距離外なら早期リターン
-    if (distance > light.Range) { return float3(0.0f, 0.0f, 0.0f);}
+    if (distance > light.Range) { return 0.0f.xxx; }
 
     float3 L = toLight / distance;
     
@@ -164,11 +164,11 @@ float3 EvaluateSpotLight_Hair(
     // (rawNdotLが-wrapより大きい範囲まで光を回り込ませる)
     float rawNdotL = dot(surface.Normal, L);
     float wrap = surface.Material.wrap;
-    if (rawNdotL + wrap <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    if (rawNdotL + wrap <= 0.0f) { return 0.0f.xxx; }
     
     float theta = dot(-L, light.Direction);
     // 照射角外なら早期リターン
-    if (theta < light.OuterCos) { return float3(0.0f, 0.0f, 0.0f); }
+    if (theta < light.OuterCos) { return 0.0f.xxx; }
 
     // 2．シャドウ判定
     // 全ての条件を通過した場合のみシャドウレイを発射
@@ -176,7 +176,7 @@ float3 EvaluateSpotLight_Hair(
     if (rawNdotL > 0.0f
     	&& TraceShadowRay(scene, surface.WorldPos, surface.Normal, L, distance))
     {
-        return float3(0.0f, 0.0f, 0.0f);
+        return 0.0f.xxx;
     }
 
     // 距離減衰
