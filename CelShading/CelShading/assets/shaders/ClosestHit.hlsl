@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 #include "Lighting.hlsli"
+#include "Fog.hlsli"
 
 // ── ジオメトリ / 反射レイ用定数 ────────────────────────────────────────────
 static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3頂点×uint32)
@@ -245,6 +246,7 @@ void ClosestHit(inout RayPayload payload,
         finalColor += reflPayload.Color.rgb * fresnel * reflectStrength;
     }
 
+    finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
     payload.Color = float4(finalColor, 1.0f);
 }
 
@@ -280,6 +282,7 @@ void ClosestHit_Hair(inout RayPayload payload,
         finalColor += EvaluateSpotLight_Hair(surface, g_spotLight[i], g_Scene);
     }
     
+    finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
     payload.Color = float4(finalColor, 1.0f);
 }
 
@@ -306,5 +309,6 @@ void ClosestHit_Eye(inout RayPayload payload,
         finalColor += EvaluateSpotLight(surface, g_spotLight[i], g_Scene);
     }
     
+    finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
     payload.Color = float4(finalColor, 1.0f);
 }
