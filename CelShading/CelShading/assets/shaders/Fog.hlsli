@@ -24,9 +24,11 @@ static const float FOG_SKY_HEIGHT_MAX = 0.25f; // 背景の空にフォグが馴
 static const uint VOLFOG_STEP_COUNT         = 16u; // 分割ステップ数(16:軽量，24:標準，32～48:高品質)
 static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始める手前距離(カメラ直前のちらつき防止)
 static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
-static const float VOLFOG_DENSITY           = 0.0100f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
-static const float VOLFOG_SCATTER_STRENGTH  = 2.5f; // スポットライトの光芒の明るさ倍率
-static const float VOLFOG_ANISOTROPY        = 0.55f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
+static const float VOLFOG_DENSITY           = 0.0010f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
+static const float VOLFOG_EXTINCTION_SCALE  = 0.30f; // 距離による自己減衰の強さ
+static const float VOLFOG_SCATTER_STRENGTH  = 10.0f; // スポットライトの光芒の明るさ倍率
+static const float VOLFOG_ANISOTROPY        = 0.30f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
+static const float VOLFOG_ISO_BLEND         = 0.65f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
 static const float VOLFOG_HEIGHT_FALLOFF    = 0.000f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
 
 // ── ディザリング用定数（Interleaved Gradient Noise） ───────────────────────
@@ -93,6 +95,17 @@ float ComputeHenyeyGreenstein(float cosTheta, float g)
     
     return (1.0f - g2) / (4.0f * PI * pow(denom, 1.5f));
 }
+
+// 前方散乱(Henyey-Greenstein)と等方性散乱をブレンド下位相関数
+// 順光やライトが画面外にある構図でも光の柱が見えるようにする
+float ComputeVolFogPhase(float cosTheta, float g)
+{
+    float hgPhase = ComputeHenyeyGreenstein(cosTheta, g);
+    float isoPhase = 1.0f / (4.0f * PI);
+
+    return lerp(hgPhase, isoPhase, VOLFOG_ISO_BLEND);
+}
+
 
 // 空間中の1点における霧密度
 // 既存のFOG_HEIGHT_BASEを床の基準として共有
@@ -162,7 +175,7 @@ float3 EvaluateVolFogSampleLight(
         float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
         
         float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
-        float phase = ComputeHenyeyGreenstein(cosTheta, VOLFOG_ANISOTROPY);
+        float phase = ComputeVolFogPhase(cosTheta, VOLFOG_ANISOTROPY);
         
         totalLight += light.Color * light.Intensity * distAtten * spotAtten * phase * VOLFOG_SCATTER_STRENGTH;
     }
@@ -194,10 +207,11 @@ float3 EvaluateVolumetricLight(
         float density = EvaluateVolFogDensity(samplePos);
         if (density > EPSILON)
         {
-            float stepTransmittance = exp(-density * stepSize);
+            float scatterAmount = 1.0f - exp(-density * stepSize);
+            float stepTransmittance = exp(-density * VOLFOG_EXTINCTION_SCALE * stepSize);
             float3 lightInScatter = EvaluateVolFogSampleLight(samplePos, rayDir, scene);
             
-            inScattering += transmittance * lightInScatter * (1.0f - stepTransmittance);
+            inScattering += transmittance * lightInScatter * scatterAmount;
             transmittance *= stepTransmittance;
         }
 

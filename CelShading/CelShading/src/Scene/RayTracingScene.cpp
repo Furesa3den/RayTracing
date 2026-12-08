@@ -87,23 +87,23 @@ bool RayTracingScene::Init()
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[1] = SpotLightCB{
-		.position = {100.0f, 20.0f, 30.0f},
-		.range = 2000.0f,
-		.direction = NormalizeFloat3(-100.0f, 100.0f, -50.0f),
-		.innerCos = cosf(XMConvertToRadians(30.0f)),
+		.position = {1000.0f, 500.0f, 30.0f},
+		.range = 7500.0f,
+		.direction = NormalizeFloat3(-1000.0f, -550.0f, -50.0f),
+		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {1.0f, 0.0f, 0.0f},
-		.outerCos = cosf(XMConvertToRadians(55.0f)),
-		.intensity = 0.0f,
+		.outerCos = cosf(XMConvertToRadians(12.0f)),
+		.intensity = 0.7f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[2] = SpotLightCB{
-		.position = {-100.0f, 20.0f, 30.0f},
-		.range = 2000.0f,
-		.direction = NormalizeFloat3(100.0f, 100.0f, -50.0f),
-		.innerCos = cosf(XMConvertToRadians(30.0f)),
+		.position = {-1000.0f, 500.0f, 30.0f},
+		.range = 7500.0f,
+		.direction = NormalizeFloat3(1000.0f, -550.0f, -50.0f),
+		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {0.0f, 0.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(55.0f)),
-		.intensity = 0.0f,
+		.outerCos = cosf(XMConvertToRadians(12.0f)),
+		.intensity = 0.7f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 
