@@ -247,6 +247,15 @@ void ClosestHit(inout RayPayload payload,
     }
 
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
+    
+    // プライマリレイのみスポットライトの光芒を加算
+    if (payload.Depth == 0u)
+    {
+        finalColor += EvaluateVolumetricLight(
+            WorldRayOrigin(), WorldRayDirection(), RayTCurrent(),
+            DispatchRaysIndex().xy, g_Scene);
+    }
+    
     payload.Color = float4(finalColor, 1.0f);
 }
 
@@ -283,6 +292,15 @@ void ClosestHit_Hair(inout RayPayload payload,
     }
     
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
+    
+    // プライマリレイのみスポットライトの光芒を加算
+    if (payload.Depth == 0u)
+    {
+        finalColor += EvaluateVolumetricLight(
+            WorldRayOrigin(), WorldRayDirection(), RayTCurrent(),
+            DispatchRaysIndex().xy, g_Scene);
+    }
+        
     payload.Color = float4(finalColor, 1.0f);
 }
 
@@ -310,5 +328,14 @@ void ClosestHit_Eye(inout RayPayload payload,
     }
     
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
+    
+    // プライマリレイのみスポットライトの光芒を加算
+    if (payload.Depth == 0u)
+    {
+        finalColor += EvaluateVolumetricLight(
+            WorldRayOrigin(), WorldRayDirection(), RayTCurrent(),
+            DispatchRaysIndex().xy, g_Scene);
+    }
+    
     payload.Color = float4(finalColor, 1.0f);
 }

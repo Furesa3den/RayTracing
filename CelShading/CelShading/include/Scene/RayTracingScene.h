@@ -74,6 +74,7 @@ private:
 	// ── ライト ─────────────────────────────────────────────────
 	DirectionalLightCB m_dirLightCB = {};
 	SpotLightCB m_spotLightCB[3] = {};
+	XMFLOAT3 m_spotLightTarget = {};
 
 	// ── アクセラレーション構造 ────────────────────────────────────────────────
 	// BLAS: メッシュ1本ごとに1つ

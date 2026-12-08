@@ -1,6 +1,8 @@
 #ifndef FOG_HLSLI
 #define FOG_HLSLI
 
+#include "Common.hlsli"
+
 // ── フォグ共通設定 ─────────────────────────────────────────────────────────
 // 暗いライブステージなら暗めの青紫〜黒、屋外なら空に近い色が馴染む
 static const float3 FOG_COLOR       = float3(0.05f, 0.06f, 0.10f); // フォグの色
@@ -17,6 +19,19 @@ static const float FOG_HEIGHT_DENSITY   = 0.00f; // 高さフォグの濃さ(0.0
 
 // ── 背景（Miss シェーダー）用の地平線フォグ ────────────────────────────────
 static const float FOG_SKY_HEIGHT_MAX = 0.25f; // 背景の空にフォグが馴染む仰角の上限(0.0=水平線，1.0=真上)
+
+// ── ボリュームフォグ（スポットライトの光芒 / レイマーチング） ────────────
+static const uint VOLFOG_STEP_COUNT         = 16u; // 分割ステップ数(16:軽量，24:標準，32～48:高品質)
+static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始める手前距離(カメラ直前のちらつき防止)
+static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
+static const float VOLFOG_DENSITY           = 0.0100f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
+static const float VOLFOG_SCATTER_STRENGTH  = 2.5f; // スポットライトの光芒の明るさ倍率
+static const float VOLFOG_ANISOTROPY        = 0.55f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
+static const float VOLFOG_HEIGHT_FALLOFF    = 0.000f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
+
+// ── ディザリング用定数（Interleaved Gradient Noise） ───────────────────────
+static const float VOLFOG_IGN_SCALE     = 52.9829189f;
+static const float2 VOLFOG_IGN_COEFF    = float2(0.06711056f, 0.00583715f);
 
 // 距離フォグの適用率(0.0～1.0)を計算
 float ComputeDistanceFogFactor(float rayDistance)
@@ -60,6 +75,135 @@ float3 ApplySkyFog(float3 skyColor, float3 rayDirection)
     float fogFactor = min(horizonFactor, FOG_MAX_OPACITY);
 
     return lerp(skyColor, FOG_COLOR, fogFactor);
+}
+
+// ピクセル座標から[0, 1]の疑似乱数を生成
+// 少ないステップ数での縞模様を防止
+float ComputeVolFogJitter(uint2 pixelPos)
+{
+    return frac(VOLFOG_IGN_SCALE * frac(dot(float2(pixelPos), VOLFOG_IGN_COEFF)));
+}
+
+// Henyey-Greenstein位相関数
+// 視線とライト方向の角度に応じた散乱率
+float ComputeHenyeyGreenstein(float cosTheta, float g)
+{
+    float g2 = g * g;
+    float denom = max(1.0f + g2 - 2.0f * g * cosTheta, EPSILON);
+    
+    return (1.0f - g2) / (4.0f * PI * pow(denom, 1.5f));
+}
+
+// 空間中の1点における霧密度
+// 既存のFOG_HEIGHT_BASEを床の基準として共有
+float EvaluateVolFogDensity(float3 worldPos)
+{
+    if (VOLFOG_HEIGHT_FALLOFF <= 0.0f) { return VOLFOG_DENSITY; }
+    float heightAboveBase = max(worldPos.y - FOG_HEIGHT_BASE, 0.0f);
+    
+    return VOLFOG_DENSITY * exp(-heightAboveBase * VOLFOG_HEIGHT_FALLOFF);
+}
+
+// 空間中の点からライトまでの遮蔽判定
+// 法線オフセット無し版
+bool TraceVolFogShadowRay(
+    RaytracingAccelerationStructure scene,
+    float3 origin, float3 direction, float maxDistance)
+{
+    RayDesc shadowRay;
+    shadowRay.Origin = origin;
+    shadowRay.Direction = direction;
+    shadowRay.TMin = RAY_TMIN;
+    shadowRay.TMax = maxDistance;
+    
+    ShadowPayload payload;
+    payload.isShadowed = true;
+    
+    TraceRay(
+        scene,
+        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER,
+        INSTANCE_MASK_ALL,
+        RAY_CONTRIB_SHADOW,
+        GEOM_STRIDE_SHADOW,
+        MISS_INDEX_SHADOW,
+        shadowRay,
+        payload);
+    
+    return payload.isShadowed;
+}
+
+// 1サンプル点における全スポットライトからの散乱光を計算
+float3 EvaluateVolFogSampleLight(
+    float3 samplePos, float3 rayDir,
+    RaytracingAccelerationStructure scene)
+{
+    float3 totalLight = 0.0f.xxx;
+    
+    [unroll]
+    for (uint i = 0u; i < SPOT_LIGHT_COUNT; i++)
+    {
+        SpotLight light = g_spotLight[i];
+        if (light.Intensity <= 0.0f) { continue; }
+        
+        float3 toLight = light.Position - samplePos;
+        float distance = length(toLight);
+        if (distance > light.Range || distance < EPSILON) { continue; }
+
+        float3 L = toLight / distance;
+        float theta = dot(-L, light.Direction);
+        if (theta < light.OuterCos) { continue; }
+        
+        // コーン内に入ったサンプル点だけシャドウレイを撃つ
+        // 光の筋・影の帯を生成
+        if (TraceVolFogShadowRay(scene, samplePos, L, distance)) { continue; }
+        
+        float distAtten = saturate(1.0f - (distance / light.Range));
+        distAtten *= distAtten;
+        float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+        
+        float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
+        float phase = ComputeHenyeyGreenstein(cosTheta, VOLFOG_ANISOTROPY);
+        
+        totalLight += light.Color * light.Intensity * distAtten * spotAtten * phase * VOLFOG_SCATTER_STRENGTH;
+    }
+
+    return totalLight;
+}
+
+// カメラ～ヒット地点までのスポットライト散乱光(光芒)をレイマーチングで計算
+// ※ 既存のApplyFog / ApplySkyFogの結果に加算して使う(二重減衰を防ぐ設計)
+float3 EvaluateVolumetricLight(
+    float3 rayOrigin, float3 rayDir, float rayDistance, uint2 pixelPos,
+    RaytracingAccelerationStructure scene)
+{
+    float marchEnd = min(rayDistance, VOLFOG_MAX_DISTANCE);
+    if (marchEnd <= VOLFOG_START_DISTANCE) { return 0.0f.xxx; }
+    
+    float marchLen = marchEnd - VOLFOG_START_DISTANCE;
+    float stepSize = marchLen / (float)VOLFOG_STEP_COUNT;
+    float jitter = ComputeVolFogJitter(pixelPos);
+    
+    float3 inScattering = 0.0f.xxx;
+    float transmittance = 1.0f;
+
+    for (uint step = 0u; step < VOLFOG_STEP_COUNT; step++)
+    {
+        float t = VOLFOG_START_DISTANCE + ((float) step + jitter) * stepSize;
+        float3 samplePos = rayOrigin + rayDir * t;
+        
+        float density = EvaluateVolFogDensity(samplePos);
+        if (density > EPSILON)
+        {
+            float stepTransmittance = exp(-density * stepSize);
+            float3 lightInScatter = EvaluateVolFogSampleLight(samplePos, rayDir, scene);
+            
+            inScattering += transmittance * lightInScatter * (1.0f - stepTransmittance);
+            transmittance *= stepTransmittance;
+        }
+
+    }
+
+    return inScattering;
 }
 
 #endif
