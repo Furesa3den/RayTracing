@@ -203,14 +203,14 @@ float3 EvaluateSpotLight_Hair(
         rawNdotL,
         surface.Material.specularScale);
     
-    // 5．Sheen(輪郭・しわの起毛光沢：浅い角度ほど強く光る)
-    float3 sheen = EvaluateFabricSheen(
-		surface.Normal, surface.ViewDir, surface.Albedo, wrappedNdotL, surface.Material);
+    // 5．髪専用の輪郭光(透け感)
+    float3 rim = EvaluateHairRim(
+        surface.Normal, surface.ViewDir, L, surface.Albedo, wrappedNdotL, surface.Material);
     
     // 拡散反射がすでに明るい部分ではハイライトを控えめにして白飛びを防ぐ
     float3 specHeadroom = 1.0f - saturate(diffuse) * HAIR_SPEC_DIFFUSE_SUPPRESS;
         
-    return (diffuse + specular * specHeadroom + sheen) * light.Color * light.Intensity * distAtten * spotAtten;
+    return (diffuse + specular * specHeadroom + rim) * light.Color * light.Intensity * distAtten * spotAtten;
 }
 
 #endif

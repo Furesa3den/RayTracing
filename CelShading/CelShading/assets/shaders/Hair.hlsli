@@ -30,7 +30,6 @@ static const float HAIR_STRAND_ALBEDO_AMP   = 0.045f; // 毛束の縦筋によ�
 static const float HAIR_CROWN_FADE_START    = 0.3f; // ディテールが薄くなり始める上向き度合い
 static const float HAIR_CROWN_FADE_END      = 0.65f; // ディテールが完全に消える上向き度合い
 
-
 // ── 1次ハイライト（表面反射：白っぽく細い芯の帯） ─────────────────────────
 static const float HAIR_SPEC1_SHIFT         = -0.05f; // 帯の上下位置(負で上寄り/正で下寄り)
 static const float HAIR_SPEC1_EXPONENT      = 90.0f; // 帯の細さ(大きいほど鋭く細い)
@@ -60,6 +59,14 @@ static const float HAIR_JITTER_WEIGHT2      = 0.35f; // 2つ目の波の重み
 // ── 光が当たる面へのフェード境界 ───────────────────────────────────────────
 static const float HAIR_SPEC_WRAP_MIN = -0.15f; // 裏面側でハイライトが消える境界
 static const float HAIR_SPEC_WRAP_MAX = 0.25f; // 正面側でハイライトが最大になる境界
+
+// ── 輪郭の透過感（リムライト） ───────────────────────────────────────────────
+static const float HAIR_RIM_POWER           = 3.5f; // 輪郭の細さ(大きいほどフチだけ光る)
+static const float HAIR_RIM_STRENGTH        = 0.35f; // 輪郭の透け光の強さ
+static const float HAIR_RIM_BACKLIGHT_MIN   = 0.25f; // 正面光でも残す最低リム割合
+static const float HAIR_RIM_WRAP_MIN        = 0.35f; // 影側でも残す最低リム割合
+static const float HAIR_RIM_ALBEDO_BOOST    = 1.15f; // リムに乗せる髪色の明るさ倍率
+static const float HAIR_RIM_COLOR_BLEND     = 0.40f; // 髪色とsheenColorの混合比率
 
 // 法線と直交する接線Tを安全に構築する共通ヘルパー
 float3 BuildHairOrthoTangent(float3 normal, float3 worldTangent)
@@ -201,6 +208,26 @@ float3 EvaluateHairSpecular(
     float3 secondary = (albedo * HAIR_SPEC2_ALBEDO_BOOST) * (spec2 * HAIR_SPEC2_SCALE);
     
     return (primary + secondary) * specularScale * lightMask;
+}
+
+// 髪専用の輪郭光(逆光・斜め光での透け感)
+float3 EvaluateHairRim(
+    float3 normal, float3 viewDir, float3 lightDir,
+    float3 albedo, float wrappedNdotL,
+    MaterialParam mat)
+{
+    if (mat.sheen <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+    
+    float NdotV = saturate(dot(normal, viewDir));
+    float rim = pow(1.0f - NdotV, HAIR_RIM_POWER);
+    
+    // 視線とライトが向かい合う(逆光～横光)ほど毛先が透けて光る
+    float backLight = saturate(dot(-viewDir, lightDir) * 0.5f + 0.5f);
+    float rimWeight = lerp(HAIR_RIM_BACKLIGHT_MIN, 1.0f, backLight)
+                    * lerp(HAIR_RIM_WRAP_MIN, 1.0f, wrappedNdotL);
+    
+    float3 rimColor = lerp(albedo * HAIR_RIM_ALBEDO_BOOST, mat.sheenColor, HAIR_RIM_COLOR_BLEND);
+    return rimColor * (rim * rimWeight * mat.sheen * HAIR_RIM_STRENGTH);
 }
 
 #endif
