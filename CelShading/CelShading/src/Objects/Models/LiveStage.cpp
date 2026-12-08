@@ -51,7 +51,6 @@ namespace Objects::Models
 			.fabricFreq = 0.0f
 		};
 
-
 		constexpr MeshConfig kMeshConfig[] = {
 			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageMain},
 			{L"assets/models/LiveStage/Texture/Tex_C01_ScreenBack.jpg", kMatScreen},

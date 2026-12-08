@@ -72,13 +72,17 @@ bool RayTracingScene::Init()
 		.color = {1.0f, 1.0f, 1.0f},
 		.padding = 1.0f
 	};
+	m_spotLightTarget = XMFLOAT3(0.0f, 100.0f, 0.0f);
 	m_spotLightCB[0] = SpotLightCB{
-		.position = {0.0f, 150.0f, 50.0f},
-		.range = 1000.0f,
-		.direction = NormalizeFloat3(0.0f, -50.0f, -50.0f),
-		.innerCos = cosf(XMConvertToRadians(60.0f)),
+		.position = {0.0f, 800.0f, 1000.0f},
+		.range = 10000.0f,
+		.direction = NormalizeFloat3(
+			m_spotLightTarget.x,
+			m_spotLightTarget.y - 800.0f,
+			m_spotLightTarget.z - 1000.0f),
+		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {1.0f, 1.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(60.0f)),
+		.outerCos = cosf(XMConvertToRadians(10.0f)),
 		.intensity = 0.7f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
@@ -89,7 +93,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(30.0f)),
 		.color = {1.0f, 0.0f, 0.0f},
 		.outerCos = cosf(XMConvertToRadians(55.0f)),
-		.intensity = 0.7f,
+		.intensity = 0.0f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[2] = SpotLightCB{
@@ -99,7 +103,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(30.0f)),
 		.color = {0.0f, 0.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(55.0f)),
-		.intensity = 0.7f,
+		.intensity = 0.0f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 
@@ -196,6 +200,20 @@ void RayTracingScene::Update()
 		{
 			m_camera->Orbit(-delta.x * 0.005f, delta.y * 0.005f);
 		}
+	}
+
+	bool aimMoved = false;
+	if (input.IsKeyDown(VK_LEFT))	{ m_spotLightTarget.x -= 5.0f; aimMoved = true; }
+	if(input.IsKeyDown(VK_RIGHT))	{ m_spotLightTarget.x += 5.0f; aimMoved = true;	}
+	if (input.IsKeyDown(VK_UP))		{ m_spotLightTarget.y += 5.0f; aimMoved = true;	}
+	if(input.IsKeyDown(VK_DOWN))	{ m_spotLightTarget.y -= 5.0f; aimMoved = true;	}
+
+	if(aimMoved){
+		const auto& pos = m_spotLightCB[0].position;
+		m_spotLightCB[0].direction = NormalizeFloat3(
+			m_spotLightTarget.x - pos.x,
+			m_spotLightTarget.y - pos.y,
+			m_spotLightTarget.z - pos.z);
 	}
 
 	auto currentIndex = g_Engine->CurrentBackBufferIndex();
