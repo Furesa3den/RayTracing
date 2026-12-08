@@ -72,9 +72,9 @@ namespace Objects::Models
 	{
 		for (int i = 0; i < m_meshes.size(); i++)
 		{
-			if (std::size(kMeshConfig) < i) {
-			m_materialParams[i] = kMeshConfig[i].material;
-			m_shaderTypes[i] = kMeshConfig[i].shaderType;
+			if (i < std::size(kMeshConfig)) {
+				m_materialParams[i] = kMeshConfig[i].material;
+				m_shaderTypes[i] = kMeshConfig[i].shaderType;
 			}
 			else {
 				m_materialParams[i] = kMatStageMain;
