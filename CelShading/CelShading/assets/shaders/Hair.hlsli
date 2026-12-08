@@ -25,6 +25,11 @@ static const float HAIR_STRAND_WEIGHT2 = 0.30f; // 中間の毛束の重み
 static const float HAIR_STRAND_WEIGHT3 = 0.15f; // 細かい繊維の重み
 static const float HAIR_STRAND_BUMP = 0.14f; // 毛束の凹凸に寄る法線揺らぎの強さ
 static const float HAIR_STRAND_ALBEDO_AMP = 0.045f; // 毛束の縦筋による明暗の幅
+// 頭頂部のシーム目立ち防止(法線が上を向くほどディテールを薄くする)
+// dot(normal, upDir)の値(0.0=真横，0.5=斜め30゜，1.0=真上)
+static const float HAIR_CROWN_FADE_START = 0.3f; // ディテールが薄くなり始める上向き度合い
+static const float HAIR_CROWN_FADE_END = 0.65f; // ディテールが完全に消える上向き度合い
+
 
 // ── 1次ハイライト（表面反射：白っぽく細い芯の帯） ─────────────────────────
 static const float HAIR_SPEC1_SHIFT = -0.05f; // 帯の上下位置(負で上寄り/正で下寄り)
@@ -68,7 +73,15 @@ float3 BuildHairOrthoTangent(float3 normal, float3 worldTangent)
 void ApplyHairDetail(float2 uv, float lod, float3 worldTangent,
     inout float3 normal, inout float3 albedo)
 {
-    float detailFade = saturate(1.0f - lod / HAIR_DETAIL_FADE_LOD);
+    // 距離(LOD)によるフェード
+    float lodFade = saturate(1.0f - lod / HAIR_DETAIL_FADE_LOD);
+    
+    // 頭頂部にかけてうすくするグラデーション(オブジェクトの傾きにも追従)
+    float3 upDir = normalize(mul((float3x3) ObjectToWorld3x4(), -HAIR_WORLD_DOWN_DIR));
+    float upDot = saturate(dot(normal, upDir));
+    float crownFade = 1.0f - smoothstep(HAIR_CROWN_FADE_START, HAIR_CROWN_FADE_END, upDot);
+    
+    float detailFade = lodFade * crownFade;
     if (detailFade <= 0.0f) { return; }
     
     // 毛流れに直交する軸を求める
