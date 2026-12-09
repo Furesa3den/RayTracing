@@ -35,6 +35,7 @@ void Miss(inout RayPayload payload)
     }
     
     payload.Color = float4(sky, 1.0f);
+    payload.HitDistance = RAY_TMAX;
 }
 
 

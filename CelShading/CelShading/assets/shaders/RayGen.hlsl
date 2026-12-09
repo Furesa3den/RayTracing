@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 #include "Common.hlsli"
+#include "Fog.hlsli"
 
 static const float PIXEL_CENTER_OFFSET = 0.5f; // ピクセルの中央座標へ合わせるオフセット
 
@@ -41,6 +42,7 @@ void RayGen()
     RayPayload payload;
     payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
     payload.Depth = 0u;
+    payload.HitDistance = RAY_TMAX;
 
     // 背面カリング: レイに対して裏向きの三角形を無視する。
     // このモデルには、外側の面とは別に、裏返した内張りの面（スカートのチェック柄など）がある。
@@ -65,6 +67,13 @@ void RayGen()
         MISS_INDEX_PRIMARY,     // MissIndex
         ray,
         payload);
+    
+    payload.Color.rgb += EvaluateVolumetricLight(
+        rayOriginWorld,
+        rayDirection,
+        payload.HitDistance,
+        launchIndex,
+        g_TLAS);
 
     g_Output[launchIndex] = payload.Color;
 }

@@ -240,7 +240,7 @@ bool RayTracingPipeline::CreateStateObject()
 
 	// ── シェーダーコンフィグ（ペイロード・バリセントリクスのサイズ） ────────
 	D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {};
-	shaderConfig.MaxPayloadSizeInBytes = 4 * sizeof(float) + sizeof(uint32_t);
+	shaderConfig.MaxPayloadSizeInBytes = sizeof(float) * 4 + sizeof(uint32_t) + sizeof(float);
 	shaderConfig.MaxAttributeSizeInBytes = 2 * sizeof(float);
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_SHADER_CONFIG, &shaderConfig});
 

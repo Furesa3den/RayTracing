@@ -232,6 +232,7 @@ void ClosestHit(inout RayPayload payload,
         RayPayload reflPayload;
         reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
         reflPayload.Depth = payload.Depth + 1;
+        reflPayload.HitDistance = RAY_TMAX;
 
         TraceRay(
         	g_Scene,
@@ -248,15 +249,8 @@ void ClosestHit(inout RayPayload payload,
 
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
     
-    // プライマリレイのみスポットライトの光芒を加算
-    if (payload.Depth == 0u)
-    {
-        finalColor += EvaluateVolumetricLight(
-            WorldRayOrigin(), WorldRayDirection(), RayTCurrent(),
-            DispatchRaysIndex().xy, g_Scene);
-    }
-    
     payload.Color = float4(finalColor, 1.0f);
+    payload.HitDistance = RayTCurrent();
 }
 
 
@@ -292,16 +286,9 @@ void ClosestHit_Hair(inout RayPayload payload,
     }
     
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
-    
-    // プライマリレイのみスポットライトの光芒を加算
-    if (payload.Depth == 0u)
-    {
-        finalColor += EvaluateVolumetricLight(
-            WorldRayOrigin(), WorldRayDirection(), RayTCurrent(),
-            DispatchRaysIndex().xy, g_Scene);
-    }
-        
+            
     payload.Color = float4(finalColor, 1.0f);
+    payload.HitDistance = RayTCurrent();
 }
 
 [shader("closesthit")]
@@ -329,13 +316,6 @@ void ClosestHit_Eye(inout RayPayload payload,
     
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
     
-    // プライマリレイのみスポットライトの光芒を加算
-    if (payload.Depth == 0u)
-    {
-        finalColor += EvaluateVolumetricLight(
-            WorldRayOrigin(), WorldRayDirection(), RayTCurrent(),
-            DispatchRaysIndex().xy, g_Scene);
-    }
-    
     payload.Color = float4(finalColor, 1.0f);
+    payload.HitDistance = RayTCurrent();
 }

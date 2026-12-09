@@ -79,6 +79,7 @@ struct RayPayload
 {
     float4 Color;
     uint Depth; // 現在の再帰深度
+    float HitDistance; // プライマリレイのヒット距離(ボリュームフォグ用)
 };
 
 
