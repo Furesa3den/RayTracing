@@ -117,4 +117,7 @@ void StartApp(const TCHAR* appName)
 
 	// メイン処理ループ
 	MainLoop();
+
+	// 終了処理(ImGui等の解放)
+	g_Engine->Shutdown();
 }

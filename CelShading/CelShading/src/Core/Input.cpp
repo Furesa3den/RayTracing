@@ -83,7 +83,7 @@ void Input::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp)
 		m_rawMouseButtons.fill(false);
 		break;
 
-	defalt:
+	default:
 		break;
 	}
 }

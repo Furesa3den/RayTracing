@@ -1,4 +1,7 @@
 #pragma once
+#include <array>
+#include <chrono>
+#include <cfloat>
 #include <functional>
 #include <d3d12.h>
 #include <dxgi.h>
@@ -8,6 +11,7 @@
 
 #pragma comment(lib, "d3d12.lib") // d3d12ライブラリをリンクする
 #pragma comment (lib, "dxgi.lib") // dxgiライブラリをリンクする
+#pragma comment(lib, "psapi.lib")
 
 class Engine {
 public:
@@ -18,6 +22,7 @@ public:
 
 	void BeginRender(); // 描画の開始処理
 	void EndRender(); // 描画の終了処理
+	void Shutdown(); // ImGui・リソースの終了処理
 
 	bool CheckDXRSupport(); // DXRサポート確認
 
@@ -37,6 +42,10 @@ public:
 
 	void UpdateInput();
 	void ProcessMessage(UINT msg, WPARAM wp, LPARAM lp);
+
+	void DrawPerformanceGUI(); // パフォーマンス計測&GUI描画
+	void TogglePerformanceGUI(); // 表示・非表示の切り替え
+	bool IsPerformanceGUIVisible() const;
 
 public: // 外からアクセスしたいのでGetterとして公開するもの
 	ID3D12Device6* Device();
@@ -95,6 +104,46 @@ private: // ExecuteImmediate 用（初回呼び出し時に生成する）
 private: // 描画ループで使用するもの
 	ID3D12Resource* m_currentRenderTarget = nullptr; // 現在のフレームのレンダーターゲットを一時的に保存しておく関数
 	void WaitRender(); // 描画完了を待つ処理
+
+private: // パフォーマンス計測・GUI用
+	static constexpr uint8_t kPerfToggleKey			= VK_F1; // 表示切り替えキー
+	static constexpr size_t kPerfHistoryCount		= 120; // グラフに保持するフレーム数
+	static constexpr double kPerfDisplayUpdateSec	= 0.5; // FPS・FrameTimeの表示更新間隔(秒)
+	static constexpr double kPerfMemUpdateSec		= 0.5; // メモリ情報更新間隔(秒)
+	static constexpr double kPerfWindowWidth		= 340.0f; // GUIウィンドウの固定横幅(px)
+
+	struct PerfStats {
+		float fps				= 0.0f;
+		float frameTimeMs		= 0.0f;
+		float minFrameTimeMs	= 0.0f;
+		float maxFrameTimeMs	= 0.0f;
+		float ramWorkingMB		= 0.0f; // CPU 物理メモリ(Working Set)
+		float ramPrivateMB		= 0.0f; // CPU 専有メモリ(Private Usage)
+		float vramUsageMB		= 0.0f; // GPU VRAM 使用量
+		float vramBudgetMB		= 0.0f; // GPU VRAM 割り当て上限
+
+		std::array<float, kPerfHistoryCount> frameTimeHistory = {};
+		size_t historyOffset = 0;
+	};
+
+	bool InitPerformanceGUI();
+	void ShutdownPerformanceGUI();
+	void UpdatePerformanceMetrics();
+
+	bool m_showPerfGui = true; // 起動時は表示状態
+	bool m_perfTimerValid = false;
+	bool m_imguiReady = false;
+
+	std::chrono::steady_clock::time_point m_prevFrameTime{};
+	double m_memUpdateAccumSec = kPerfMemUpdateSec; // 初回フレームで即計測する
+	PerfStats m_perfStats{};
+	double m_perfAccumSec = 0.0; // 集計中の経過時間(秒)
+	uint32_t m_perfAccumFrames = 0; // 集計中のフレーム数
+	float m_perfPeriodMinMs = FLT_MAX; // 集計期間内の最小FrameTime
+	float m_perfPeriodMaxMs = 0.0f; // 集計期間内の最大FrameTime
+
+	ComPtr<IDXGIAdapter3> m_pAdapter = nullptr; // VRAM 計測用
+	ComPtr<ID3D12DescriptorHeap> m_pImGuiSrvHeap = nullptr; // ImGuiフォント用SRVヒープ
 };
 
 extern Engine* g_Engine; // どこからでも参照したいのでグローバルにする

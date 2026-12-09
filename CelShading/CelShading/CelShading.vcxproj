@@ -133,7 +133,7 @@
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)external\DirectXTex;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;$(ProjectDir)external\DirectXTex;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -169,7 +169,7 @@
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -187,6 +187,12 @@
     </FxCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="external\Dear_ImGui\backends\imgui_impl_dx12.cpp" />
+    <ClCompile Include="external\Dear_ImGui\backends\imgui_impl_win32.cpp" />
+    <ClCompile Include="external\Dear_ImGui\imgui.cpp" />
+    <ClCompile Include="external\Dear_ImGui\imgui_draw.cpp" />
+    <ClCompile Include="external\Dear_ImGui\imgui_tables.cpp" />
+    <ClCompile Include="external\Dear_ImGui\imgui_widgets.cpp" />
     <ClCompile Include="src\Core\App.cpp" />
     <ClCompile Include="src\Core\Input.cpp" />
     <ClCompile Include="src\Graphics\RayTracingPipeline.cpp" />
@@ -211,6 +217,14 @@
     <ClCompile Include="src\Graphics\VertexBuffer.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="external\Dear_ImGui\backends\imgui_impl_dx12.h" />
+    <ClInclude Include="external\Dear_ImGui\backends\imgui_impl_win32.h" />
+    <ClInclude Include="external\Dear_ImGui\imconfig.h" />
+    <ClInclude Include="external\Dear_ImGui\imgui.h" />
+    <ClInclude Include="external\Dear_ImGui\imgui_internal.h" />
+    <ClInclude Include="external\Dear_ImGui\imstb_rectpack.h" />
+    <ClInclude Include="external\Dear_ImGui\imstb_textedit.h" />
+    <ClInclude Include="external\Dear_ImGui\imstb_truetype.h" />
     <ClInclude Include="include\Core\App.h" />
     <ClInclude Include="include\Core\Input.h" />
     <ClInclude Include="include\Core\Math.h" />
