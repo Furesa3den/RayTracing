@@ -21,7 +21,7 @@ static const float FOG_HEIGHT_DENSITY   = 0.00f; // 高さフォグの濃さ(0.0
 static const float FOG_SKY_HEIGHT_MAX = 0.25f; // 背景の空にフォグが馴染む仰角の上限(0.0=水平線，1.0=真上)
 
 // ── ボリュームフォグ（スポットライトの光芒 / レイマーチング） ────────────
-static const uint VOLFOG_STEP_COUNT         = 16u; // 分割ステップ数(16:軽量，24:標準，32～48:高品質)
+static const uint VOLFOG_STEP_COUNT         = 8u; // 分割ステップ数(16:軽量，24:標準，32～48:高品質)
 static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始める手前距離(カメラ直前のちらつき防止)
 static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
 static const float VOLFOG_DENSITY           = 0.0010f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
@@ -146,78 +146,188 @@ bool TraceVolFogShadowRay(
 }
 
 // 1サンプル点における全スポットライトからの散乱光を計算
-float3 EvaluateVolFogSampleLight(
-    float3 samplePos, float3 rayDir,
-    RaytracingAccelerationStructure scene)
-{
-    float3 totalLight = 0.0f.xxx;
+//float3 EvaluateVolFogSampleLight(
+//    float3 samplePos, float3 rayDir,
+//    RaytracingAccelerationStructure scene)
+//{
+//    float3 totalLight = 0.0f.xxx;
     
-    [unroll]
-    for (uint i = 0u; i < SPOT_LIGHT_COUNT; i++)
-    {
-        SpotLight light = g_spotLight[i];
-        if (light.Intensity <= 0.0f) { continue; }
+//    [unroll]
+//    for (uint i = 0u; i < SPOT_LIGHT_COUNT; i++)
+//    {
+//        SpotLight light = g_spotLight[i];
+//        if (light.Intensity <= 0.0f) { continue; }
         
-        float3 toLight = light.Position - samplePos;
-        float distance = length(toLight);
-        if (distance > light.Range || distance < EPSILON) { continue; }
+//        float3 toLight = light.Position - samplePos;
+//        float distance = length(toLight);
+//        if (distance > light.Range || distance < EPSILON) { continue; }
 
-        float3 L = toLight / distance;
-        float theta = dot(-L, light.Direction);
-        if (theta < light.OuterCos) { continue; }
+//        float3 L = toLight / distance;
+//        float theta = dot(-L, light.Direction);
+//        if (theta < light.OuterCos) { continue; }
         
-        // コーン内に入ったサンプル点だけシャドウレイを撃つ
-        // 光の筋・影の帯を生成
-        if (TraceVolFogShadowRay(scene, samplePos, L, distance)) { continue; }
+//        // コーン内に入ったサンプル点だけシャドウレイを撃つ
+//        // 光の筋・影の帯を生成
+//        if (TraceVolFogShadowRay(scene, samplePos, L, distance)) { continue; }
         
-        float distAtten = saturate(1.0f - (distance / light.Range));
-        distAtten *= distAtten;
-        float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+//        float distAtten = saturate(1.0f - (distance / light.Range));
+//        distAtten *= distAtten;
+//        float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
         
-        float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
-        float phase = ComputeVolFogPhase(cosTheta, VOLFOG_ANISOTROPY);
+//        float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
+//        float phase = ComputeVolFogPhase(cosTheta, VOLFOG_ANISOTROPY);
         
-        totalLight += light.Color * light.Intensity * distAtten * spotAtten * phase * VOLFOG_SCATTER_STRENGTH;
-    }
+//        totalLight += light.Color * light.Intensity * distAtten * spotAtten * phase * VOLFOG_SCATTER_STRENGTH;
+//    }
 
-    return totalLight;
-}
+//    return totalLight;
+//}
 
 // カメラ～ヒット地点までのスポットライト散乱光(光芒)をレイマーチングで計算
 // ※ 既存のApplyFog / ApplySkyFogの結果に加算して使う(二重減衰を防ぐ設計)
+//float3 EvaluateVolumetricLight(
+//    float3 rayOrigin, float3 rayDir, float rayDistance, uint2 pixelPos,
+//    RaytracingAccelerationStructure scene)
+//{
+//    float marchEnd = min(rayDistance, VOLFOG_MAX_DISTANCE);
+//    if (marchEnd <= VOLFOG_START_DISTANCE) { return 0.0f.xxx; }
+    
+//    float marchLen = marchEnd - VOLFOG_START_DISTANCE;
+//    float stepSize = marchLen / (float)VOLFOG_STEP_COUNT;
+//    float jitter = ComputeVolFogJitter(pixelPos);
+    
+//    float3 inScattering = 0.0f.xxx;
+//    float transmittance = 1.0f;
+
+//    for (uint step = 0u; step < VOLFOG_STEP_COUNT; step++)
+//    {
+//        float t = VOLFOG_START_DISTANCE + ((float) step + jitter) * stepSize;
+//        float3 samplePos = rayOrigin + rayDir * t;
+        
+//        float density = EvaluateVolFogDensity(samplePos);
+//        if (density > EPSILON)
+//        {
+//            float scatterAmount = 1.0f - exp(-density * stepSize);
+//            float stepTransmittance = exp(-density * VOLFOG_EXTINCTION_SCALE * stepSize);
+//            float3 lightInScatter = EvaluateVolFogSampleLight(samplePos, rayDir, scene);
+            
+//            inScattering += transmittance * lightInScatter * scatterAmount;
+//            transmittance *= stepTransmittance;
+//        }
+//    }
+
+//    return inScattering;
+//}
+
+// レイと球(ライト到達範囲)の交差区間[tNear, tFar]を解析的に求める
+bool IntersectRaySphere(
+    float3 rayOrigin, float3 rayDir,
+    float3 sphereCenter, float sphereRadius,
+    out float tNear, out float tFar)
+{
+    float3 oc = rayOrigin - sphereCenter;
+    float b = dot(oc, rayDir);
+    float c = dot(oc, oc) - sphereRadius * sphereRadius;
+    float disc = b * b - c;
+    
+    if (disc <= 0.0f)
+    {
+        tNear = 0.0f;
+        tFar = 0.0f;
+        return false;
+    }
+    
+    float sqrtDisc = sqrt(disc);
+    tNear = -b - sqrtDisc;
+    tFar = -b + sqrtDisc;
+    return true;
+}
+
+// スポットライト1灯分の光芒を、レイと到達球の交差区間のみマーチして計算
+float3 EvaluateSingleSpotVolFog(
+    SpotLight light,
+    float3 rayOrigin, float3 rayDir,
+    float marchEnd, float jitter,
+    RaytracingAccelerationStructure scene)
+{
+    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
+    
+    float tNear, tFar;
+    if (!IntersectRaySphere(rayOrigin, rayDir, light.Position, light.Range, tNear, tFar))
+    {
+        return 0.0f.xxx;
+    }
+    
+    // マーチ区間を[VOLFOG_START_DISTANCE, marchEnd]内にクリップ
+    float tStart = max(VOLFOG_START_DISTANCE, tNear);
+    float tEnd = min(marchEnd, tFar);
+    if (tEnd <= tStart) { return 0.0f.xxx; }
+    
+    float stepSize = (tEnd - tStart) / (float) VOLFOG_STEP_COUNT;
+    
+    // カメラから交差開始点までの自己減衰を初期透過率として反映
+    float preDist = tStart - VOLFOG_START_DISTANCE;
+    float transmittance = exp(-VOLFOG_DENSITY * VOLFOG_EXTINCTION_SCALE * preDist);
+    float3 inScattering = 0.0f.xxx;
+    
+    [loop]
+    for (uint step = 0u; step < VOLFOG_STEP_COUNT; step++)
+    {
+        float t = tStart + ((float) step + jitter) * stepSize;
+        float3 samplePos = rayOrigin + rayDir * t;
+        
+        float density = EvaluateVolFogDensity(samplePos);
+        if (density <= EPSILON) { continue; }
+        
+        float scatterAmount = 1.0f - exp(-density * stepSize);
+        float stepTransmittance = exp(-density * VOLFOG_EXTINCTION_SCALE * stepSize);
+        
+        float3 toLight = light.Position - samplePos;
+        float distance = length(toLight);
+        if (distance <= light.Range && distance >= EPSILON)
+        {
+            float3 L = toLight / distance;
+            float theta = dot(-L, light.Direction);
+            
+            if (theta >= light.OuterCos && !TraceVolFogShadowRay(scene, samplePos, L, distance))
+            {
+                float distAtten = saturate(1.0f - (distance / light.Range));
+                distAtten *= distAtten;
+                float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+
+                float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
+                float phase = ComputeVolFogPhase(cosTheta, VOLFOG_ANISOTROPY);
+                float3 lightCol = light.Color * light.Intensity * distAtten * spotAtten * phase * VOLFOG_SCATTER_STRENGTH;
+                
+                inScattering += transmittance * lightCol * scatterAmount;
+            }
+        }
+
+        transmittance *= stepTransmittance;
+    }
+
+    return inScattering;
+}
+
+// カメラ～ヒット地点までのスポットライト散乱光(光芒)をレイマーチングで計算
 float3 EvaluateVolumetricLight(
     float3 rayOrigin, float3 rayDir, float rayDistance, uint2 pixelPos,
     RaytracingAccelerationStructure scene)
 {
     float marchEnd = min(rayDistance, VOLFOG_MAX_DISTANCE);
     if (marchEnd <= VOLFOG_START_DISTANCE) { return 0.0f.xxx; }
-    
-    float marchLen = marchEnd - VOLFOG_START_DISTANCE;
-    float stepSize = marchLen / (float)VOLFOG_STEP_COUNT;
+
     float jitter = ComputeVolFogJitter(pixelPos);
+    float3 totalLight = 0.0f.xxx;
     
-    float3 inScattering = 0.0f.xxx;
-    float transmittance = 1.0f;
-
-    for (uint step = 0u; step < VOLFOG_STEP_COUNT; step++)
+    [unroll]
+    for (uint i = 0u; i < SPOT_LIGHT_COUNT; i++)
     {
-        float t = VOLFOG_START_DISTANCE + ((float) step + jitter) * stepSize;
-        float3 samplePos = rayOrigin + rayDir * t;
-        
-        float density = EvaluateVolFogDensity(samplePos);
-        if (density > EPSILON)
-        {
-            float scatterAmount = 1.0f - exp(-density * stepSize);
-            float stepTransmittance = exp(-density * VOLFOG_EXTINCTION_SCALE * stepSize);
-            float3 lightInScatter = EvaluateVolFogSampleLight(samplePos, rayDir, scene);
-            
-            inScattering += transmittance * lightInScatter * scatterAmount;
-            transmittance *= stepTransmittance;
-        }
-
+        totalLight += EvaluateSingleSpotVolFog(
+            g_spotLight[i], rayOrigin, rayDir, marchEnd, jitter, scene);
     }
-
-    return inScattering;
+    
+    return totalLight;
 }
 
 #endif
