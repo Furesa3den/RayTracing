@@ -229,5 +229,6 @@
     <None Include="assets\shaders\Fabric.hlsli" />
     <None Include="assets\shaders\Hair.hlsli" />
     <None Include="assets\shaders\Fog.hlsli" />
+    <None Include="assets\shaders\CompositeVolFogCS.hlsl" />
   </ItemGroup>
 </Project>

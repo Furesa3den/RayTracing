@@ -18,6 +18,7 @@ namespace
 
 	// シェーダーエントリポイント名
 	const wchar_t* kRayGenName = L"RayGen";
+	const wchar_t* kRayGenVolFogName = L"RayGen_VolFog";
 	const wchar_t* kMissName = L"Miss";
 	const wchar_t* kShadowMissName = L"ShadowMiss";
 	const wchar_t* kHitGroupName = L"HitGroup";
@@ -29,6 +30,7 @@ namespace
 
 	// コンパイル済みシェーダーのパス
 	const wchar_t* kRayGenCso = L"../x64/Debug/RayGen.cso";
+	const wchar_t* kCompositeVolFogCso = L"../x64/Debug/CompositeVolFogCS.cso";
 	const wchar_t* kMissCso = L"../x64/Debug/Miss.cso";
 	const wchar_t* kClosestHitCso = L"../x64/Debug/ClosestHit.cso";
 
@@ -57,6 +59,7 @@ bool RayTracingPipeline::Init()
 {
 	if (!CreateRootSignature()) { return false; }
 	if (!CreateStateObject()) { return false; }
+	if (!CreateCompositePipeline()) { return false; }
 
 	return true;
 }
@@ -73,10 +76,10 @@ bool RayTracingPipeline::CreateRootSignature()
 	{
 		CD3DX12_ROOT_PARAMETER params[3] = {};
 
-		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0);
+		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
 
-		CD3DX12_DESCRIPTOR_RANGE srvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
+		CD3DX12_DESCRIPTOR_RANGE srvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0);
 		params[1].InitAsDescriptorTable(1, &srvRange);
 
 		params[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_ALL);
@@ -189,6 +192,7 @@ bool RayTracingPipeline::CreateStateObject()
 	// ── DXIL ライブラリ ────────────────────────────
 	D3D12_EXPORT_DESC rgExports[] = {
 		{kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{kRayGenVolFogName, nullptr, D3D12_EXPORT_FLAG_NONE},
 	};
 	D3D12_EXPORT_DESC msExports[] = {
 		{kMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
@@ -290,6 +294,64 @@ bool RayTracingPipeline::CreateStateObject()
 	return true;
 }
 
+bool RayTracingPipeline::CreateCompositePipeline(){
+	// ── ルートシグネチャ ───────────────────────────────────────────────────
+	//   0: DescriptorTable → UAV (u0)    g_Output
+	//   1: DescriptorTable → SRV (t0,t1) g_HitDistSRV, g_HalfVolFogSRV
+	{
+		CD3DX12_ROOT_PARAMETER params[2] = {};
+
+		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0);
+		params[0].InitAsDescriptorTable(1, &uavRange);
+
+		CD3DX12_DESCRIPTOR_RANGE srvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0);
+		params[1].InitAsDescriptorTable(1, &srvRange);
+
+		D3D12_ROOT_SIGNATURE_DESC desc = {};
+		desc.NumParameters = _countof(params);
+		desc.pParameters = params;
+		desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+
+		ComPtr<ID3DBlob> sigBlob, errBlob;
+		HRESULT hr = D3D12SerializeRootSignature(
+			&desc, D3D_ROOT_SIGNATURE_VERSION_1_0,
+			sigBlob.GetAddressOf(), errBlob.GetAddressOf());
+		
+		if(FAILED(hr)){
+			DebugLog("コンポジット用ルートシグネチャのシリアライズに失敗\n");
+			return false;
+		}
+
+		hr = g_Engine->Device()->CreateRootSignature(
+			0, sigBlob->GetBufferPointer(), sigBlob->GetBufferSize(),
+			IID_PPV_ARGS(m_compositeRootSignature.GetAddressOf()));
+
+		if(FAILED(hr)){
+			DebugLog("コンポジット用ルートシグネチャの生成に失敗\n");
+			return false;
+		}
+	}
+
+	// ── Compute PSO ────────────────────────────────────────────────────────
+	std::vector<uint8_t> csBytes;
+	if(!LoadCsoFile(kCompositeVolFogCso, csBytes)){
+		DebugLog("CompositeVolFogCS.csoの読み込みに失敗\n");
+		return false;
+	}
+
+	D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc = {};
+	psoDesc.pRootSignature = m_compositeRootSignature.Get();
+	psoDesc.CS = { csBytes.data(), csBytes.size() };
+
+	HRESULT hr = g_Engine->Device()->CreateComputePipelineState(
+		&psoDesc, IID_PPV_ARGS(m_compositePSO.GetAddressOf()));
+	if(FAILED(hr)){
+		DebugLog("コンポジット用ComputePSOの生成に失敗(hr=0x%08X)\n", static_cast<unsigned>(hr));
+		return false;
+	}
+
+	return true;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  シェーダーテーブル生成
@@ -307,18 +369,23 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 	//── 1. RayGen テーブル ──────────────────────────────────────────────────
 	{
 		void* rayGenId = m_rtStateObjectProps->GetShaderIdentifier(kRayGenName);
-		if (!rayGenId)
+		void* rayGenVolFogId = m_rtStateObjectProps->GetShaderIdentifier(kRayGenVolFogName);
+		if (!rayGenId || !rayGenVolFogId)
 		{
 			DebugLog("RayGenのShaderIdentifier取得に失敗\n");
 			return false;
 		}
 
+		constexpr UINT64 rayGenRecordCount = 2;
 		m_rayGenRecordSize = baseRecordSize;
-		m_rayGenTable = CreateUploadBuffer(m_rayGenRecordSize);
+		m_rayGenTable = CreateUploadBuffer(baseRecordSize * rayGenRecordCount);
 
-		void* pMapped = nullptr;
-		m_rayGenTable->Map(0, nullptr, &pMapped);
-		std::memcpy(pMapped, rayGenId, kShaderIdentifierSize);
+		uint8_t* pMapped = nullptr;
+		m_rayGenTable->Map(0, nullptr, reinterpret_cast<void**>(&pMapped));
+		// スロット0: RayGen
+		memcpy(pMapped + m_rayGenRecordSize * 0, rayGenId, kShaderIdentifierSize);
+		// スロット1: RayGen_VolFog
+		memcpy(pMapped + m_rayGenRecordSize * 1, rayGenVolFogId, kShaderIdentifierSize);
 		m_rayGenTable->Unmap(0, nullptr);
 	}
 
@@ -341,9 +408,9 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 		m_missTable->Map(0, nullptr, reinterpret_cast<void**>(&pMapped));
 
 		//スロット 0 (MissShaderIndex = 0): 通常レイ用
-		memcpy(pMapped + baseRecordSize * 0, missId, kShaderIdentifierSize);
+		memcpy(pMapped + m_missRecordSize * 0, missId, kShaderIdentifierSize);
 		//スロット 1 (MissShaderIndex = 1): シャドウレイ用
-		memcpy(pMapped + baseRecordSize * 1, sdwMissId, kShaderIdentifierSize);
+		memcpy(pMapped + m_missRecordSize * 1, sdwMissId, kShaderIdentifierSize);
 
 		m_missTable->Unmap(0, nullptr);
 	}
@@ -385,14 +452,14 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 
 			// (1) ShaderIdentifier
 			void* shaderId = shaderIds[static_cast<size_t>(rec.shaderType)];
-			std::memcpy(pRecord, shaderId, kShaderIdentifierSize);
+			memcpy(pRecord, shaderId, kShaderIdentifierSize);
 
 			// (2) ローカルルートパラメータ: SRVテーブルのGPUハンドル
-			std::memcpy(pRecord + kShaderIdentifierSize,
+			memcpy(pRecord + kShaderIdentifierSize,
 			            &rec.srvTableHandle, sizeof(rec.srvTableHandle));
 
 			// (3) ローカルルートパラメータ: MaterialParam
-			std::memcpy(pRecord + kShaderIdentifierSize + sizeof(rec.srvTableHandle),
+			memcpy(pRecord + kShaderIdentifierSize + sizeof(rec.srvTableHandle),
 			            &rec.material, sizeof(MaterialParam));
 		}
 
@@ -402,10 +469,11 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 	return true;
 }
 
-D3D12_DISPATCH_RAYS_DESC RayTracingPipeline::MakeDispatchRaysDesc(UINT width, UINT height) const
+D3D12_DISPATCH_RAYS_DESC RayTracingPipeline::MakeDispatchRaysDesc(UINT width, UINT height, UINT rayGenIndex) const
 {
 	D3D12_DISPATCH_RAYS_DESC desc = {};
-	desc.RayGenerationShaderRecord.StartAddress = m_rayGenTable->GetGPUVirtualAddress();
+	desc.RayGenerationShaderRecord.StartAddress = 
+		m_rayGenTable->GetGPUVirtualAddress() + m_rayGenRecordSize * rayGenIndex;
 	desc.RayGenerationShaderRecord.SizeInBytes = m_rayGenRecordSize;
 
 	desc.MissShaderTable.StartAddress = m_missTable->GetGPUVirtualAddress();
@@ -437,8 +505,14 @@ ComPtr<ID3D12Resource> RayTracingPipeline::CreateUploadBuffer(UINT64 size)
 	return buf;
 }
 
-bool RayTracingPipeline::IsValid() const { return m_rtStateObject != nullptr; }
+bool RayTracingPipeline::IsValid() const {
+	return m_rtStateObject != nullptr && m_compositePSO != nullptr;
+}
 
 ID3D12RootSignature* RayTracingPipeline::GetGlobalRootSignature() const { return m_globalRootSignature.Get(); }
 
 ID3D12StateObject* RayTracingPipeline::GetStateObject() const { return m_rtStateObject.Get(); }
+
+ID3D12RootSignature* RayTracingPipeline::GetCompositeRootSignature() const { return m_compositeRootSignature.Get(); }
+
+ID3D12PipelineState* RayTracingPipeline::GetCompositePSO() const { return m_compositePSO.Get(); }

@@ -98,7 +98,13 @@ private:
 	RayTracingPipeline m_pipeline;
 
 	// ── 出力バッファ（UAV） ───────────────────────────────────────────────────
-	ComPtr<ID3D12Resource>      m_outputBuffer;  // レイトレの書き込み先（UAV）
+	ComPtr<ID3D12Resource>      m_outputBuffer;  // フル解像度カラー(R8G8B8A8_UNORM)
+	ComPtr<ID3D12Resource>		m_hitDistBuffer; // フル解像度ヒット距離(R32_FLOAT)
+	ComPtr<ID3D12Resource>		m_halfVolFogBuffer; // 半解像度ボリュームフォグ(R16G16B16A16_FLOAT)
+	
+	UINT m_halfWidth = 0;
+	UINT m_halfHeight = 0;
+	
 	D3D12_CPU_DESCRIPTOR_HANDLE m_outputUAVCpuHandle = {};
 	D3D12_GPU_DESCRIPTOR_HANDLE m_outputUAVGpuHandle = {};
 
@@ -109,15 +115,19 @@ private:
 	// ヒープ内の各スロット（番号）
 	// グローバルヒープ: UAV(0), TLAS(1) の固定2枠 + メッシュごとのテクスチャ(2～)
 	enum DxrHeapSlot : UINT {
-		SLOT_OUTPUT_UAV = 0,  // 出力画像 UAV
-		SLOT_TLAS_SRV = 1,  // TLAS SRV
-		SLOT_TEX_BEGIN = 2,  // メッシュ用SRVの先頭
-		SLOT_PER_MESH = 3,  // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
+		SLOT_OUTPUT_UAV     = 0, // u0 (DXR / Composite CS): フル解像度カラー UAV
+		SLOT_HITDIST_UAV    = 1, // u1 (DXR Pass 1): フル解像度ヒット距離 UAV
+		SLOT_HALFVOLFOG_UAV = 2, // u2 (DXR Pass 2): 半解像度フォグ UAV
+		SLOT_TLAS_SRV       = 3, // t0 (DXR): TLAS SRV
+		SLOT_HITDIST_SRV    = 4, // t1 (DXR Pass 2) / t0 (Composite CS): ヒット距離 SRV
+		SLOT_HALFVOLFOG_SRV = 5, // t1 (Composite CS): 半解像度フォグ SRV
+		SLOT_TEX_BEGIN      = 6, // メッシュ用SRVの先頭
+		SLOT_PER_MESH       = 3, // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
 	};
 
 	bool CreateOutputBuffer();
 	bool CreateDxrDescriptorHeap();
-	void UpdateDescriptors();
+	void UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT currentIndex);
 
 	// ── ヘルパー ──────────────────────────────────────────────────────────────
 	// GPU上にバッファを確保する汎用ヘルパー

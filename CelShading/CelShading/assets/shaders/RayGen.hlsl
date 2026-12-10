@@ -11,7 +11,12 @@ static const float PIXEL_CENTER_OFFSET = 0.5f; // ピクセルの中央座標へ
 
 // グローバルルートシグネチャと対応するバインディング
 RWTexture2D<float4>           g_Output : register(u0); // 出力画像
+RWTexture2D<float>           g_HitDist : register(u1); // ヒット距離出力
 RaytracingAccelerationStructure g_TLAS : register(t0); // TLAS
+
+// 半解像度パス用の出力
+Texture2D<float>    g_HitDistSRV : register(t1);
+RWTexture2D<float4> g_HalfVolFog : register(u2);
 
 [shader("raygeneration")]
 void RayGen()
@@ -76,4 +81,37 @@ void RayGen()
         g_TLAS);
 
     g_Output[launchIndex] = payload.Color;
+    g_HitDist[launchIndex] = payload.HitDistance;
+}
+
+[shader("raygeneration")]
+void RayGen_VolFog()
+{
+    uint2 halfIndex = DispatchRaysIndex().xy;
+    uint2 halfDim = DispatchRaysDimensions().xy;
+    
+    // フル解像度サイズを取得し、対応する2x2ブロックの左上座標を求める
+    uint fullW, fullH;
+    g_HitDistSRV.GetDimensions(fullW, fullH);
+    uint2 fullCoord = min(halfIndex * 2u, uint2(fullW - 1u, fullH - 1u));
+    
+    // フル解像度ピクセルの中心に対応するNDCからレイ方向を再構築
+    float2 ndc = ((float2(fullCoord) + PIXEL_CENTER_OFFSET) / float2(fullW, fullH)) * 2.0f - 1.0f;
+    ndc.y = -ndc.y;
+    
+    float4 rayTargetView = mul(g_ProjInv, float4(ndc, 1.0f, 1.0f));
+    rayTargetView.xyz /= rayTargetView.w;
+    float3 rayOriginWorld = mul(g_ViewInv, float4(0.0f, 0.0f, 0.0f, 1.0f)).xyz;
+    float3 rayTargetWorld = mul(g_ViewInv, float4(rayTargetView.xyz, 1.0f)).xyz;
+    float3 rayDirection = normalize(rayTargetWorld - rayOriginWorld);
+    
+    // 対応するフル解像度ピクセルのヒット距離を取得
+    float hitDist = g_HitDistSRV.Load(int3(fullCoord, 0));
+    
+    // ボリュームフォグを計算(ピクセル数は1/4)
+    float3 volLight = EvaluateVolumetricLight(
+        rayOriginWorld, rayDirection, hitDist, halfIndex, g_TLAS);
+    
+    // RGB = 光芒、A = バイラテラル判定用の基準距離
+    g_HalfVolFog[halfIndex] = float4(volLight, hitDist);
 }

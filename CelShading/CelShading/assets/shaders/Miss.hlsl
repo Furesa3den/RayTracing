@@ -27,13 +27,6 @@ void Miss(inout RayPayload payload)
     float3 sky = lerp(SKY_HORIZON_COLOR, SKY_ZENITH_COLOR, t);
     sky = ApplySkyFog(sky, WorldRayDirection());
     
-    if (payload.Depth == 0u)
-    {
-        sky += EvaluateVolumetricLight(
-            WorldRayOrigin(), WorldRayDirection(), VOLFOG_MAX_DISTANCE,
-            DispatchRaysIndex().xy, g_Scene);
-    }
-    
     payload.Color = float4(sky, 1.0f);
     payload.HitDistance = RAY_TMAX;
 }
