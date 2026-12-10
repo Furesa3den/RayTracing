@@ -133,7 +133,7 @@
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;$(ProjectDir)external\DirectXTex;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;$(ProjectDir)external\DirectXTex</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -170,11 +170,12 @@
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;$(ProjectDir)external\DirectXTex</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>$(ProjectDir)external\DirectXTex\Debug\DirectXTex.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -186,6 +187,13 @@
       <ShaderModel>6.3</ShaderModel>
       <EntryPointName />
     </FxCompile>
+    <PostBuildEvent>
+      <Command>xcopy /Y /D "$(SolutionDir)packages\assimp_native.redist.4.0.1\build\native\bin\x64\v141\Debug\assimp-vc140-mt.dll" "$(OutDir)"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="external\Dear_ImGui\backends\imgui_impl_dx12.cpp" />

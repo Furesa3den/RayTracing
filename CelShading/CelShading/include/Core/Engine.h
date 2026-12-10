@@ -80,7 +80,8 @@ private: // 描画に使うDirectX12のオブジェクトたち
 	ComPtr<ID3D12GraphicsCommandList> m_pCommandList = nullptr; // コマンドリスト
 	HANDLE m_fenceEvent = nullptr; // フェンスで使うイベント
 	ComPtr<ID3D12Fence> m_pFence = nullptr; // フェンス
-	UINT64 m_fenceValue[FRAME_BUFFER_COUNT]; // フェンスの値（ダブルバッファリング用に2個）
+	UINT64 m_fenceValue[FRAME_BUFFER_COUNT] = {}; // 各バックバッファが最後に発光したフェンス値
+	UINT64 m_nextFenceValue = 1; // 次に発光するフェンス値(単調増加)
 	D3D12_VIEWPORT m_Viewport; // ビューポート
 	D3D12_RECT m_Scissor; // シザー矩形
 
@@ -107,7 +108,8 @@ private: // ExecuteImmediate 用（初回呼び出し時に生成する）
 
 private: // 描画ループで使用するもの
 	ID3D12Resource* m_currentRenderTarget = nullptr; // 現在のフレームのレンダーターゲットを一時的に保存しておく関数
-	void WaitRender(); // 描画完了を待つ処理
+	void MoveToNextFrame(); // 次のバックバッファの準備完了だけを待つ(CPU-GPU並列実行)
+	void WaitForGpu(); // 描画完了を待つ処理
 
 private: // パフォーマンス計測・GUI用
 	static constexpr uint8_t kPerfToggleKey			= VK_F1; // 表示切り替えキー
