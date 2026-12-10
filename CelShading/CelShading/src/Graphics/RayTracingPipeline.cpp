@@ -29,10 +29,15 @@ namespace
 	const wchar_t* kCHitEyeName = L"ClosestHit_Eye";
 
 	// コンパイル済みシェーダーのパス
-	const wchar_t* kRayGenCso = L"../x64/Debug/RayGen.cso";
-	const wchar_t* kCompositeVolFogCso = L"../x64/Debug/CompositeVolFogCS.cso";
-	const wchar_t* kMissCso = L"../x64/Debug/Miss.cso";
-	const wchar_t* kClosestHitCso = L"../x64/Debug/ClosestHit.cso";
+#ifdef _DEBUG
+	#define SHADER_DIR L"../x64/Debug/"
+#else
+	#define SHADER_DIR L"../x64/Release/"
+#endif
+	const wchar_t* kRayGenCso		   = SHADER_DIR L"RayGen.cso";
+	const wchar_t* kCompositeVolFogCso = SHADER_DIR L"CompositeVolFogCS.cso";
+	const wchar_t* kMissCso			   = SHADER_DIR L"Miss.cso";
+	const wchar_t* kClosestHitCso	   = SHADER_DIR L"ClosestHit.cso";
 
 	constexpr UINT64 AlignUp(UINT64 val, UINT64 align)
 	{

@@ -86,14 +86,14 @@ private:
 	// TLAS: シーン全体を1つにまとめる
 	ComPtr<ID3D12Resource> m_tlas;
 	ComPtr<ID3D12Resource> m_tlasScratch;
-	ComPtr<ID3D12Resource> m_instanceDescBuffer;
-	D3D12_RAYTRACING_INSTANCE_DESC* m_mappedInstanceDescs = nullptr;
+	ComPtr<ID3D12Resource> m_instanceDescBuffer[Engine::FRAME_BUFFER_COUNT];
+	D3D12_RAYTRACING_INSTANCE_DESC* m_mappedInstanceDescs[Engine::FRAME_BUFFER_COUNT] = {};
 	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC m_tlasBuildDesc = {};
 
 	bool BuildBLAS(); // 全メッシュのBLASを構築
 	void UpdateBLAS(ID3D12GraphicsCommandList4* cmd);
 	bool BuildTLAS(); // TLASを構築
-	void UpdateTLAS(ID3D12GraphicsCommandList4* cmd);
+	void UpdateTLAS(ID3D12GraphicsCommandList4* cmd, UINT currentIndex);
 
 	// ── レイトレーシングパイプライン + シェーダーテーブル ───────────────────────────────────────────
 	RayTracingPipeline m_pipeline;

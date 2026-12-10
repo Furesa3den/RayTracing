@@ -246,8 +246,13 @@ void RayTracingScene::Draw()
 
 	// ── BLAS / TLAS 更新 ──────────────────────────────
 	if(m_asDirty){
+		// 前フレームのDispatchRays(読み取り)完了を待ってから
+		// BLAS / TLAS への書き込みを始める(Write-After-Read競合防止)
+		D3D12_RESOURCE_BARRIER preUpdateBarrier = CD3DX12_RESOURCE_BARRIER::UAV(nullptr);
+		dxrCmdList->ResourceBarrier(1, &preUpdateBarrier);
+
 		UpdateBLAS(dxrCmdList.Get());
-		UpdateTLAS(dxrCmdList.Get());
+		UpdateTLAS(dxrCmdList.Get(), currentIndex);
 		m_asDirty = false;
 	}
 
@@ -347,7 +352,7 @@ bool RayTracingScene::BuildBLAS()
 	return blasOk;
 }
 
-void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){
+void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){	
 	const UINT meshCount = static_cast<UINT>(m_models[0]->GetMeshes().size());
 	if (meshCount == 0) return;
 
@@ -370,18 +375,22 @@ void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){
 bool RayTracingScene::BuildTLAS()
 {
 	UINT64 instanceDescSize = sizeof(D3D12_RAYTRACING_INSTANCE_DESC) * m_totalMeshes;
-	m_instanceDescBuffer = CreateBuffer(
-		instanceDescSize,
-		D3D12_RESOURCE_FLAG_NONE,
-		D3D12_RESOURCE_STATE_GENERIC_READ,
-		D3D12_HEAP_TYPE_UPLOAD);
 
-	m_instanceDescBuffer->Map(0, nullptr, reinterpret_cast<void**>(&m_mappedInstanceDescs));
+	for (UINT f = 0; f < Engine::FRAME_BUFFER_COUNT; ++f){
+		m_instanceDescBuffer[f] = CreateBuffer(
+			instanceDescSize,
+			D3D12_RESOURCE_FLAG_NONE,
+			D3D12_RESOURCE_STATE_GENERIC_READ,
+			D3D12_HEAP_TYPE_UPLOAD);
 
-	// インスタンスデスクの生成は各モデル（Model::CreateTLAS）に任せる
-	for (UINT m = 0; m < kModelCount; m++)
-	{
-		m_models[m]->CreateTLAS(m_mappedInstanceDescs, m_meshBase[m], m_blas);
+		m_instanceDescBuffer[f]->Map(
+			0, nullptr, reinterpret_cast<void**>(&m_mappedInstanceDescs[f]));
+
+		// インスタンスデスクの生成は各モデル（Model::CreateTLAS）に任せる
+		for (UINT m = 0; m < kModelCount; m++)
+		{
+			m_models[m]->CreateTLAS(m_mappedInstanceDescs[f], m_meshBase[m], m_blas);
+		}
 	}
 
 	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS tlasInputs = {};
@@ -391,7 +400,7 @@ bool RayTracingScene::BuildTLAS()
 		| D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
 	tlasInputs.NumDescs = m_totalMeshes;
 	tlasInputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
-	tlasInputs.InstanceDescs = m_instanceDescBuffer->GetGPUVirtualAddress();
+	tlasInputs.InstanceDescs = m_instanceDescBuffer[0]->GetGPUVirtualAddress();
 
 	D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO tlasInfo = {};
 	g_Engine->Device()->GetRaytracingAccelerationStructurePrebuildInfo(&tlasInputs, &tlasInfo);
@@ -423,13 +432,14 @@ bool RayTracingScene::BuildTLAS()
 	return tlasOk;
 }
 
-void RayTracingScene::UpdateTLAS(ID3D12GraphicsCommandList4* cmd)
+void RayTracingScene::UpdateTLAS(ID3D12GraphicsCommandList4* cmd, UINT currentIndex)
 {
 	// 1．移動・回転したモデルだけInstanceDescを書き換える
-	m_models[0]->CreateTLAS(m_mappedInstanceDescs, m_meshBase[0], m_blas);
+	m_models[0]->CreateTLAS(m_mappedInstanceDescs[currentIndex], m_meshBase[0], m_blas);
 
 	auto updateDesc = m_tlasBuildDesc;
 	updateDesc.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+	updateDesc.Inputs.InstanceDescs = m_instanceDescBuffer[currentIndex]->GetGPUVirtualAddress();
 	updateDesc.SourceAccelerationStructureData = m_tlas->GetGPUVirtualAddress();
 
 	// 2．TLASを再構築

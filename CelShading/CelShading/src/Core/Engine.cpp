@@ -42,7 +42,6 @@ const Input& Engine::GetInput() const
 
 #pragma endregion
 
-
 #pragma region 描画周り
 
 bool Engine::Init(HWND hwnd, UINT windowWidth, UINT windowHeight) {
@@ -154,21 +153,32 @@ void Engine::BeginRender() {
 	m_pCommandList->ClearDepthStencilView(currentDsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 }
 
-void Engine::WaitRender() {
-	// 描画終了待ち
-	const UINT64 fenceValue = m_fenceValue[m_CurrentBackBufferIndex];
-	m_pQueue->Signal(m_pFence.Get(), fenceValue);
-	m_fenceValue[m_CurrentBackBufferIndex]++;
+void Engine::MoveToNextFrame(){
+	// 1．今描き終わったフレームにフェンス値を紐づけてシグナルする
+	const UINT64 currentFenceValue = m_nextFenceValue++;
+	m_pQueue->Signal(m_pFence.Get(), currentFenceValue);
+	m_fenceValue[m_CurrentBackBufferIndex] = currentFenceValue;
 
-	// 次のフレームの描画準備がまだであれば待機する
-	if (m_pFence->GetCompletedValue() < fenceValue) {
-		// 完了時にイベントを設定
-		auto hr = m_pFence->SetEventOnCompletion(fenceValue, m_fenceEvent);
+	// 2．次のバックバッファ番号へ切り替える
+	m_CurrentBackBufferIndex = m_pSwapChain->GetCurrentBackBufferIndex();
 
+	// 3．「次に使うバックバッファ」の前回の描画がまだ終わっていなければ、その完了だけ待つ
+	const UINT64 waitValue = m_fenceValue[m_CurrentBackBufferIndex];
+	if(m_pFence->GetCompletedValue() < waitValue){
+		auto hr = m_pFence->SetEventOnCompletion(waitValue, m_fenceEvent);
 		if (FAILED(hr)) return;
+		WaitForSingleObjectEx(m_fenceEvent, INFINITE, FALSE);
+	}
+}
 
-		// 待機処理
-		if (WAIT_OBJECT_0 != WaitForSingleObjectEx(m_fenceEvent, INFINITE, FALSE)) return;
+void Engine::WaitForGpu() {
+	const UINT64 fenceValue = m_nextFenceValue++;
+	if (FAILED(m_pQueue->Signal(m_pFence.Get(), fenceValue))) return;
+
+	if(m_pFence->GetCompletedValue() < fenceValue){
+		if(SUCCEEDED(m_pFence->SetEventOnCompletion(fenceValue, m_fenceEvent))){
+			WaitForSingleObjectEx(m_fenceEvent, INFINITE, FALSE);
+		}
 	}
 }
 
@@ -198,10 +208,13 @@ void Engine::EndRender() {
 	m_pSwapChain->Present(syncInterval, presentFlags);
 
 	// 描画完了を待つ
-	WaitRender();
+	WaitForGpu();
 
 	// バックバッファ番号更新
 	m_CurrentBackBufferIndex = m_pSwapChain->GetCurrentBackBufferIndex();
+
+	// 次のバックバッファへ切り替え(前フレームのGPU完了は待たずに進める)
+	MoveToNextFrame();
 }
 
 void Engine::Shutdown() {
@@ -489,6 +502,7 @@ bool Engine::CreateFence() {
 	for (auto i = 0u;i < FRAME_BUFFER_COUNT; i++) {
 		m_fenceValue[i] = 0;
 	}
+	m_nextFenceValue = 1;
 
 	auto hr = m_pDevice->CreateFence(
 		0, // 初期値は0
@@ -819,7 +833,7 @@ void Engine::DrawPerformanceGUI(){
 void Engine::ShutdownPerformanceGUI(){
 	if (!m_imguiReady) return;
 
-	WaitRender(); // GPU が参照中のリソースを解放しないよう完了待ち
+	WaitForGpu(); // GPU が参照中のリソースを解放しないよう完了待ち
 	ImGui_ImplDX12_Shutdown();
 	ImGui_ImplWin32_Shutdown();
 	ImGui::DestroyContext();
