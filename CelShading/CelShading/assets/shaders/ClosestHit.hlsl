@@ -73,7 +73,7 @@ struct HitSurface
     float3 Albedo;
 };
 
-HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
+HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPrimary)
 {
     HitSurface hit;
     hit.WorldPos = WorldRayOrigin() + WorldRayDirection() * RayTCurrent();
@@ -96,55 +96,53 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
     float3 objectNormal = v0.Normal * bary.x + v1.Normal * bary.y + v2.Normal * bary.z;
     float3 objectTangent = v0.Tangent * bary.x + v1.Tangent * bary.y + v2.Tangent * bary.z;
 
-    // ── テクスチャ LOD の推定（レイ円錐 / ray cone） ─────────────────────────
-    // レイトレーシングでは、ラスタライズのように隣接ピクセルとの UV 差分（ddx/ddy）から
-    // ミップ段階を自動で決められない。そのため Sample ではなく SampleLevel を使い、
-    // ray cone によって LOD を推定する。
-    // 参考: Akenine-Möller et al., "Texture Level of Detail Strategies for Real-Time Ray Tracing",
-    //       Ray Tracing Gems, Chapter 20.
-    //
-    // ray cone は、カメラのピクセル1つ分の広がりを円錐として表したもの。
-    // この円錐がヒット位置で表面に作る足跡（フットプリント）の大きさを、テクセル単位で求め、
-    // その log2 を LOD とする。
-    //   LOD = Δ + log2(円錐の幅 / |n・d|)
-    //   Δ   = 0.5 * log2(三角形の UV 面積[テクセル²] / 三角形のワールド面積)
-    // ※ 1次レイ（カメラから出るレイ）のみを対象とする簡易版。
-    //   反射・屈折で円錐を伝播させる処理は、再帰深度が1のため行わない。
+    if (isPrimary)
+    {
+        // ── テクスチャ LOD の推定（レイ円錐 / ray cone） ─────────────────────────
+        // レイトレーシングでは、ラスタライズのように隣接ピクセルとの UV 差分（ddx/ddy）から
+        // ミップ段階を自動で決められない。そのため Sample ではなく SampleLevel を使い、
+        // ray cone によって LOD を推定する。
+       
+        // 三角形の3頂点をワールド空間へ変換
+        float3 p0 = mul(ObjectToWorld3x4(), float4(v0.Position, 1.0f));
+        float3 p1 = mul(ObjectToWorld3x4(), float4(v1.Position, 1.0f));
+        float3 p2 = mul(ObjectToWorld3x4(), float4(v2.Position, 1.0f));
 
-    // 三角形の3頂点をワールド空間へ変換
-    float3 p0 = mul(ObjectToWorld3x4(), float4(v0.Position, 1.0f));
-    float3 p1 = mul(ObjectToWorld3x4(), float4(v1.Position, 1.0f));
-    float3 p2 = mul(ObjectToWorld3x4(), float4(v2.Position, 1.0f));
+        // ワールド空間の三角形面積（の2倍）と幾何法線
+        float3 faceCross = cross(p1 - p0, p2 - p0);
+        float worldArea2 = length(faceCross);
+        float3 geoNormal = faceCross / max(worldArea2, TINY_EPSILON);
 
-    // ワールド空間の三角形面積（の2倍）と幾何法線
-    float3 faceCross = cross(p1 - p0, p2 - p0);
-    float worldArea2 = length(faceCross);
-    float3 geoNormal = faceCross / max(worldArea2, TINY_EPSILON);
+        // テクスチャ空間の三角形面積（の2倍）[テクセル²]
+        uint texWidth, texHeight;
+        g_DiffuseTex.GetDimensions(texWidth, texHeight);
+        float2 uvEdge1 = v1.UV - v0.UV;
+        float2 uvEdge2 = v2.UV - v0.UV;
+        float uvArea2 = abs(uvEdge1.x * uvEdge2.y - uvEdge1.y * uvEdge2.x) * (float) texWidth * (float) texHeight;
 
-    // テクスチャ空間の三角形面積（の2倍）[テクセル²]
-    uint texWidth, texHeight;
-    g_DiffuseTex.GetDimensions(texWidth, texHeight);
-    float2 uvEdge1 = v1.UV - v0.UV;
-    float2 uvEdge2 = v2.UV - v0.UV;
-    float uvArea2 = abs(uvEdge1.x * uvEdge2.y - uvEdge1.y * uvEdge2.x) * (float) texWidth * (float) texHeight;
+        // Δ: ワールド空間の単位長さあたりのテクセル数（の log2）。面積比を平方根にして長さの比にする
+        float delta = 0.5f * log2(max(uvArea2, TINY_EPSILON) / max(worldArea2, TINY_EPSILON));
 
-    // Δ: ワールド空間の単位長さあたりのテクセル数（の log2）。面積比を平方根にして長さの比にする
-    float delta = 0.5f * log2(max(uvArea2, TINY_EPSILON) / max(worldArea2, TINY_EPSILON));
+        // ピクセル1つ分の円錐の広がり角。投影行列の逆行列から視野角を取り出す
+        //   g_ProjInv[1][1] = tan(fovY / 2)、画面の高さ = DispatchRaysDimensions().y
+        float tanHalfFovY = g_ProjInv[1][1];
+        float spreadAngle = 2.0f * tanHalfFovY / (float) DispatchRaysDimensions().y;
 
-    // ピクセル1つ分の円錐の広がり角。投影行列の逆行列から視野角を取り出す
-    //   g_ProjInv[1][1] = tan(fovY / 2)、画面の高さ = DispatchRaysDimensions().y
-    float tanHalfFovY = g_ProjInv[1][1];
-    float spreadAngle = atan(2.0f * tanHalfFovY / (float) DispatchRaysDimensions().y);
+        // ヒット位置での円錐の幅（カメラは1点なので、レイの出発点での幅は 0）
+        float coneWidth = spreadAngle * RayTCurrent();
 
-    // ヒット位置での円錐の幅（カメラは1点なので、レイの出発点での幅は 0）
-    float coneWidth = spreadAngle * RayTCurrent();
+        // 斜めから見るほど足跡は表面上で引き伸ばされる。|n・d| で割って補正する。
+        // 0 に近いと LOD が発散するため、下限を設ける（斜めの面が過度にぼけるのを防ぐ）
+        float cosTheta = max(abs(dot(geoNormal, WorldRayDirection())), GRAZING_COS_MIN);
 
-    // 斜めから見るほど足跡は表面上で引き伸ばされる。|n・d| で割って補正する。
-    // 0 に近いと LOD が発散するため、下限を設ける（斜めの面が過度にぼけるのを防ぐ）
-    float cosTheta = max(abs(dot(geoNormal, WorldRayDirection())), GRAZING_COS_MIN);
-
-    hit.Lod = delta + log2(max(coneWidth / cosTheta, TINY_EPSILON));
-    hit.Lod = max(hit.Lod, 0.0f); // 拡大時（負の LOD）は、最も細かいミップ0を使う
+        hit.Lod = delta + log2(max(coneWidth / cosTheta, TINY_EPSILON));
+        hit.Lod = max(hit.Lod, 0.0f); // 拡大時（負の LOD）は、最も細かいミップ0を使う
+    }
+    else
+    {
+        // 反射レイは粗めの固定ミップで高速サンプリング
+        hit.Lod = 2.0f;
+    }
 
     // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
     hit.Normal = normalize(mul(objectNormal, (float3x3) WorldToObject3x4()));
@@ -162,9 +160,10 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr)
 void ClosestHit(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {
-    HitSurface hit = FetchHitSurface(attr);
+    bool isPrimary = payload.Depth == 0u;
+    HitSurface hit = FetchHitSurface(attr, isPrimary);
     
-    if (payload.Depth == 0u)
+    if (isPrimary)
     {
         // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
         ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
@@ -281,9 +280,10 @@ void ClosestHit(inout RayPayload payload,
 void ClosestHit_Hair(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {
-    HitSurface hit = FetchHitSurface(attr);
+    bool isPrimary = payload.Depth == 0u;
+    HitSurface hit = FetchHitSurface(attr, isPrimary);
     
-    if (payload.Depth == 0u)
+    if (isPrimary)
     {
         // 毛束・繊維の凹凸と縦筋を法線・アルベドに適用
         ApplyHairDetail(hit.UV, hit.Lod, hit.WorldTangent, hit.Normal, hit.Albedo);        
@@ -333,7 +333,7 @@ void ClosestHit_Hair(inout RayPayload payload,
 void ClosestHit_Eye(inout RayPayload payload,
 	in BuiltInTriangleIntersectionAttributes attr)
 {
-    HitSurface hit = FetchHitSurface(attr);
+    HitSurface hit = FetchHitSurface(attr, true);
 
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
