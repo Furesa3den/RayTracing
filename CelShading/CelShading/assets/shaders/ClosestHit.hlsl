@@ -13,6 +13,8 @@ static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3
 static const uint MAX_REFLECTION_DEPTH = 1u; // 鏡面反射のレイの最大回帰回数
 static const float REFLECT_STRENGTH_MIN = 0.02f; // 反射レイを発射する最小反射強度
 static const float REFLECT_NORMAL_BIAS = 0.05f; // 反射レイの自己交差を防ぐ法線オフセット
+static const float REFLECT_ROUGHNESS_MAX = 0.45f; // これより粗い面は鏡面反射レイを撃たない
+static const float REFLECT_EFFECTIVE_MIN = 0.03f; // フレネル込みの実強度がこの値未満なら撃たない
 
 // ── 診断用 (DEBUG_VIEW) 定数 ───────────────────────────────────────────────
 static const float GOLDEN_RATIO_CONJUGATE = 0.61803398875f; // 色相を均等にずらす黄金比の共役
@@ -162,8 +164,11 @@ void ClosestHit(inout RayPayload payload,
 {
     HitSurface hit = FetchHitSurface(attr);
     
-    // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
-    ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
+    if (payload.Depth == 0u)
+    {
+        // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
+        ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
+    }
     
     // ── テクスチャサンプリング ───────────────────────────────────────────────
 #if DEBUG_VIEW == 1
@@ -198,6 +203,18 @@ void ClosestHit(inout RayPayload payload,
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
+    
+    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
+    // シャドウレイは撃たない
+    if (payload.Depth > 0u)
+    {
+        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        // ※ 影無しの簡易拡散だけ足す関数を用意すると映り込みの明るさも維持できる
+        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
+        payload.Color = float4(reflColor, 1.0f);
+        payload.HitDistance = RayTCurrent();
+        return;
+    }
 
     // １．環境光の計算(うっすらSheenを加える)
     float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
@@ -212,39 +229,45 @@ void ClosestHit(inout RayPayload payload,
     }
     
     // ３．鏡面反射レイ
-    float smoothness = saturate(1.0f - g_Material.roughness);
-    float reflectStrength = smoothness * smoothness * g_Material.specularScale;
-
-    if (payload.Depth < MAX_REFLECTION_DEPTH && reflectStrength > REFLECT_STRENGTH_MIN)
+    if (payload.Depth < MAX_REFLECTION_DEPTH && g_Material.roughness < REFLECT_ROUGHNESS_MAX)
     {
-    	// フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
+        float smoothness = saturate(1.0f - g_Material.roughness);
+        float reflectStrength = smoothness * smoothness * g_Material.specularScale;
+        
+        // フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
         float3 F0 = lerp(DIELECTRIC_F0, surface.Albedo, g_Material.metallic);
         float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
         float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, FRESNEL_POWER);
-
-        // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度に確保)
-        RayDesc reflRay;
-        reflRay.Origin = surface.WorldPos + hit.Normal * REFLECT_NORMAL_BIAS;
-        reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
-        reflRay.TMin = RAY_TMIN;
-        reflRay.TMax = RAY_TMAX;
-
-        RayPayload reflPayload;
-        reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
-        reflPayload.Depth = payload.Depth + 1;
-        reflPayload.HitDistance = RAY_TMAX;
-
-        TraceRay(
-        	g_Scene,
-        	RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
-        	INSTANCE_MASK_ALL,
-        	RAY_CONTRIB_PRIMARY,
-        	GEOM_STRIDE_PRIMARY,
-        	MISS_INDEX_PRIMARY,
-        	reflRay,
-        	reflPayload);
         
-        finalColor += reflPayload.Color.rgb * fresnel * reflectStrength;
+        float3 reflWeight = fresnel * reflectStrength;
+        float maxReflWeight = max(reflWeight.r, max(reflWeight.g, reflWeight.b));
+        
+        if (maxReflWeight > REFLECT_EFFECTIVE_MIN)
+        {
+            // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度に確保)
+            RayDesc reflRay;
+            reflRay.Origin = surface.WorldPos + hit.Normal * REFLECT_NORMAL_BIAS;
+            reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
+            reflRay.TMin = RAY_TMIN;
+            reflRay.TMax = RAY_TMAX;
+
+            RayPayload reflPayload;
+            reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
+            reflPayload.Depth = payload.Depth + 1;
+            reflPayload.HitDistance = RAY_TMAX;
+
+            TraceRay(
+        	    g_Scene,
+        	    RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_FORCE_OPAQUE,
+        	    INSTANCE_MASK_ALL,
+        	    RAY_CONTRIB_PRIMARY,
+        	    GEOM_STRIDE_PRIMARY,
+        	    MISS_INDEX_PRIMARY,
+        	    reflRay,
+        	    reflPayload);
+        
+            finalColor += reflPayload.Color.rgb * reflWeight;
+        }
     }
 
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
@@ -260,8 +283,11 @@ void ClosestHit_Hair(inout RayPayload payload,
 {
     HitSurface hit = FetchHitSurface(attr);
     
-    // 毛束・繊維の凹凸と縦筋を法線・アルベドに適用
-    ApplyHairDetail(hit.UV, hit.Lod, hit.WorldTangent, hit.Normal, hit.Albedo);
+    if (payload.Depth == 0u)
+    {
+        // 毛束・繊維の凹凸と縦筋を法線・アルベドに適用
+        ApplyHairDetail(hit.UV, hit.Lod, hit.WorldTangent, hit.Normal, hit.Albedo);        
+    }
     
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface;
@@ -272,7 +298,19 @@ void ClosestHit_Hair(inout RayPayload payload,
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
-
+        
+    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
+    // シャドウレイは撃たない
+    if (payload.Depth > 0u)
+    {
+        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        // ※ 影無しの簡易拡散だけ足す関数を用意すると映り込みの明るさも維持できる
+        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
+        payload.Color = float4(reflColor, 1.0f);
+        payload.HitDistance = RayTCurrent();
+        return;
+    }
+    
     // １．環境光の計算(うっすらSheenを加える)
     float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
     float3 finalColor = (surface.Albedo + ambSheen) * g_AmbientColor + surface.Material.emissive;
