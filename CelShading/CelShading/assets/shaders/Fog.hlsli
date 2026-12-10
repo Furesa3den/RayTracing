@@ -21,7 +21,7 @@ static const float FOG_HEIGHT_DENSITY   = 0.00f; // 高さフォグの濃さ(0.0
 static const float FOG_SKY_HEIGHT_MAX = 0.25f; // 背景の空にフォグが馴染む仰角の上限(0.0=水平線，1.0=真上)
 
 // ── ボリュームフォグ（スポットライトの光芒 / レイマーチング） ────────────
-static const uint VOLFOG_STEP_COUNT         = 8u; // 分割ステップ数(16:軽量，24:標準，32～48:高品質)
+static const uint VOLFOG_STEP_COUNT         = 8u; // 分割ステップ数(8:軽量，24:標準，24:高品質)
 static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始める手前距離(カメラ直前のちらつき防止)
 static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
 static const float VOLFOG_DENSITY           = 0.0010f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
@@ -172,6 +172,65 @@ bool IntersectRaySphere(
     return true;
 }
 
+// レイの区間[tStart, tEnd]をスポットライトの正の円錐内部へクリップする
+bool ClipRayToSpotCone(
+    float3 rayOrigin, float3 rayDir,
+    float3 apex, float3 axisDir, float cosAngle,
+    inout float tStart, inout float tEnd)
+{
+    float3 oc = rayOrigin - apex;
+    float dv = dot(rayDir, axisDir);
+    float doc = dot(oc, axisDir);
+    
+    // 1．まずライトより前方の半空間へクリップ
+    if (dv > EPSILON)       { tStart = max(tStart, -doc / dv); }
+    else if (dv < -EPSILON) { tEnd = min(tEnd, -doc / dv); }
+    else if (doc < 0.0f)    { return false; }
+    
+    if (tEnd <= tStart) return false;
+
+    // 2．二次不等式 dot(W, D)^2 - cos^2 * dot(W, W) >= 0 を解く
+    float c2 = cosAngle * cosAngle;
+    float a = dv * dv - c2;
+    float b = doc * dv - c2 * dot(oc, rayDir); // 2bの半分の係数
+    float k = doc * doc - c2 * dot(oc, oc);
+    
+    if (abs(a) < EPSILON)
+    {
+        // レイがコーンの母線とほぼ平行なケース
+        if (b > EPSILON)       { tStart = max(tStart, -k / (2.0f * b)); }
+        else if (b < -EPSILON) { tEnd = min(tEnd, -k / (2.0f * b)); }
+        else if (k < 0.0f)     { return false; }
+        
+        return (tEnd > tStart);
+    }
+    
+    float disc = b * b - a * k;
+    if (a < 0.0f)
+    {
+        // 放物線が上に凸: 2解の「間」がコーン内部
+        if (disc <= 0.0f) return false;
+        
+        float sqrtDisc = sqrt(disc);
+        float t0 = (-b + sqrtDisc) / a;
+        float t1 = (-b - sqrtDisc) / a;
+        tStart = max(tStart, min(t0, t1));
+        tEnd = min(tEnd, max(t0, t1));
+    }
+    else if (disc > 0.0f)
+    {
+        // 放物線が下に凸: 前方半空間と交わるのは片側のみ
+        float sqrtDisc = sqrt(disc);
+        float t0 = (-b - sqrtDisc) / a;
+        float t1 = (-b + sqrtDisc) / a;
+        
+        if (dv > 0.0f) { tStart = max(tStart, max(t0, t1)); }
+        else           { tEnd = min(tEnd, min(t0, t1)); }
+    }
+    
+    return (tEnd > tStart);
+}
+
 // スポットライト1灯分の光芒を、レイと到達球の交差区間のみマーチして計算
 float3 EvaluateSingleSpotVolFog(
     SpotLight light,
@@ -191,6 +250,15 @@ float3 EvaluateSingleSpotVolFog(
     float tStart = max(VOLFOG_START_DISTANCE, tNear);
     float tEnd = min(marchEnd, tFar);
     if (tEnd <= tStart) { return 0.0f.xxx; }
+    
+    // さらにスポットライトの円錐内部の区間だけへ絞り込む
+    if (!ClipRayToSpotCone(
+            rayOrigin, rayDir,
+            light.Position, light.Direction, light.OuterCos,
+            tStart, tEnd))
+    {
+        return 0.0f.xxx;
+    }
     
     float stepSize = (tEnd - tStart) / (float) VOLFOG_STEP_COUNT;
     float rangeSq = light.Range * light.Range;
