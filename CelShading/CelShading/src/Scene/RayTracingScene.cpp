@@ -386,7 +386,9 @@ bool RayTracingScene::BuildTLAS()
 
 	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS tlasInputs = {};
 	tlasInputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
-	tlasInputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+	tlasInputs.Flags = 
+		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE
+		| D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
 	tlasInputs.NumDescs = m_totalMeshes;
 	tlasInputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
 	tlasInputs.InstanceDescs = m_instanceDescBuffer->GetGPUVirtualAddress();
@@ -394,8 +396,12 @@ bool RayTracingScene::BuildTLAS()
 	D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO tlasInfo = {};
 	g_Engine->Device()->GetRaytracingAccelerationStructurePrebuildInfo(&tlasInputs, &tlasInfo);
 
-	m_tlasScratch = CreateBuffer(
+	const UINT64 tlasScratchSize = (std::max)(
 		tlasInfo.ScratchDataSizeInBytes,
+		tlasInfo.UpdateScratchDataSizeInBytes);
+
+	m_tlasScratch = CreateBuffer(
+		tlasScratchSize,
 		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
 		D3D12_RESOURCE_STATE_COMMON);
 
@@ -422,8 +428,12 @@ void RayTracingScene::UpdateTLAS(ID3D12GraphicsCommandList4* cmd)
 	// 1．移動・回転したモデルだけInstanceDescを書き換える
 	m_models[0]->CreateTLAS(m_mappedInstanceDescs, m_meshBase[0], m_blas);
 
+	auto updateDesc = m_tlasBuildDesc;
+	updateDesc.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+	updateDesc.SourceAccelerationStructureData = m_tlas->GetGPUVirtualAddress();
+
 	// 2．TLASを再構築
-	cmd->BuildRaytracingAccelerationStructure(&m_tlasBuildDesc, 0, nullptr);
+	cmd->BuildRaytracingAccelerationStructure(&updateDesc, 0, nullptr);
 
 	// 3．構築完了を待ってからDispatchRaysさせるためのUAVバリア
 	D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(m_tlas.Get());
