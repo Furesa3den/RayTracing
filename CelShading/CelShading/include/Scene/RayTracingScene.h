@@ -77,6 +77,7 @@ private:
 	XMFLOAT3 m_spotLightTarget = {};
 
 	// ── アクセラレーション構造 ────────────────────────────────────────────────
+	bool m_asDirty = false; // モデルが変形・移動したフレームだけtrueにする
 	// BLAS: メッシュ1本ごとに1つ
 	std::vector<ComPtr<ID3D12Resource>> m_blas;
 	std::vector<ComPtr<ID3D12Resource>> m_blasScratch;

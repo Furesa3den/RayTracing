@@ -245,8 +245,11 @@ void RayTracingScene::Draw()
 	if (!dxrCmdList) return;
 
 	// ── BLAS / TLAS 更新 ──────────────────────────────
-	UpdateBLAS(dxrCmdList.Get());
-	UpdateTLAS(dxrCmdList.Get());
+	if(m_asDirty){
+		UpdateBLAS(dxrCmdList.Get());
+		UpdateTLAS(dxrCmdList.Get());
+		m_asDirty = false;
+	}
 
 	// ── Pass 1～3 実行（プライマリRT → 半解像度フォグ → 合成） ───────────
 	UpdateDescriptors(dxrCmdList.Get(), currentIndex);
@@ -346,7 +349,9 @@ bool RayTracingScene::BuildBLAS()
 
 void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){
 	const UINT meshCount = static_cast<UINT>(m_models[0]->GetMeshes().size());
+	if (meshCount == 0) return;
 
+	// 1．全メッシュのBLAS更新コマンドを連続投入してGPU内で並列実行させる
 	for(UINT i = 0; i<meshCount; ++i){
 		const UINT g = m_meshBase[0] + i;
 		auto desc = m_blasBuildDescs[g];
@@ -354,10 +359,12 @@ void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){
 		desc.SourceAccelerationStructureData = m_blas[g]->GetGPUVirtualAddress();
 
 		cmd->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
-
-		D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(m_blas[g].Get());
-		cmd->ResourceBarrier(1, &uavBarrier);
 	}
+
+	// 2．ループ外でUAVバリアを1回にまとめる
+	// TLAS更新前に全BLASの完了を保障
+	D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(nullptr);
+	cmd->ResourceBarrier(1, &uavBarrier);
 }
 
 bool RayTracingScene::BuildTLAS()
