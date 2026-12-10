@@ -5,7 +5,7 @@
 #include <functional>
 #include <d3d12.h>
 #include <dxgi.h>
-#include <dxgi1_4.h>
+#include <dxgi1_5.h>
 #include "Core/ComPtr.h"
 #include "Core/Input.h"
 
@@ -46,6 +46,10 @@ public:
 	void DrawPerformanceGUI(); // パフォーマンス計測&GUI描画
 	void TogglePerformanceGUI(); // 表示・非表示の切り替え
 	bool IsPerformanceGUIVisible() const;
+
+	void SetVSync(bool enabled);
+	void ToggleVSync();
+	bool IsVSyncEnabled() const;
 
 public: // 外からアクセスしたいのでGetterとして公開するもの
 	ID3D12Device6* Device();
@@ -144,6 +148,11 @@ private: // パフォーマンス計測・GUI用
 
 	ComPtr<IDXGIAdapter3> m_pAdapter = nullptr; // VRAM 計測用
 	ComPtr<ID3D12DescriptorHeap> m_pImGuiSrvHeap = nullptr; // ImGuiフォント用SRVヒープ
+
+private: // Vsync切り替え用
+	static constexpr uint8_t kVSyncToggleKey = VK_F2; // VSync切り替えキー
+	bool m_vsyncEnabled = true; // 起動時はVsync ON
+	bool m_tearingSupported = false; // GPU / OS が ALLOW_TEARING に対応しているか
 };
 
 extern Engine* g_Engine; // どこからでも参照したいのでグローバルにする

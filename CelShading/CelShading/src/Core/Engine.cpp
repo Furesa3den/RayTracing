@@ -104,10 +104,16 @@ void Engine::UpdateInput()
 {
 	m_input.Update();
 
-	// 既存 Input システムで F1 が押された瞬間を検知して GUI を切り替え
+	// F1でパフォーマンスGUIを切り替え
 	if (m_input.IsKeyTriggered(kPerfToggleKey))
 	{
 		TogglePerformanceGUI();
+	}
+
+	// F2でVSyncを切り替え
+	if (m_input.IsKeyTriggered(kVSyncToggleKey))
+	{
+		ToggleVSync();
 	}
 }
 
@@ -185,7 +191,11 @@ void Engine::EndRender() {
 	m_pQueue->ExecuteCommandLists(1, ppCmdLists);
 
 	// スワップチェーンを切り替え
-	m_pSwapChain->Present(1, 0);
+	const UINT syncInterval = m_vsyncEnabled ? 1 : 0;
+	const UINT presentFlags = (!m_vsyncEnabled && m_tearingSupported)
+		? DXGI_PRESENT_ALLOW_TEARING : 0;
+
+	m_pSwapChain->Present(syncInterval, presentFlags);
 
 	// 描画完了を待つ
 	WaitRender();
@@ -390,54 +400,60 @@ bool Engine::CreateCommandQueue() {
 
 bool Engine::CreateSwapChain() {
 	// DXGIファクトリーの生成
-	IDXGIFactory4* pFactory = nullptr;
-	HRESULT hr = CreateDXGIFactory1(IID_PPV_ARGS(&pFactory));
+	ComPtr<IDXGIFactory4> factory4;
+	HRESULT hr = CreateDXGIFactory1(IID_PPV_ARGS(factory4.GetAddressOf()));
 
 	if (FAILED(hr)) return false;
 
+	// ティアリング(VSync OFF時の無制限Present)対応チェック
+	m_tearingSupported = false;
+	ComPtr<IDXGIFactory5> factory5;
+	if(SUCCEEDED(factory4->QueryInterface(IID_PPV_ARGS(factory5.GetAddressOf())))){
+		BOOL allowTearing = FALSE;
+		if(SUCCEEDED(
+			factory5->CheckFeatureSupport(
+				DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(allowTearing))
+		)){
+			m_tearingSupported = (allowTearing == TRUE);
+		}
+	}
+
 	// スワップチェインの設定
-	DXGI_SWAP_CHAIN_DESC desc = {};
-	desc.BufferDesc.Width = m_FrameBufferWidth; // 描画領域の幅
-	desc.BufferDesc.Height = m_FrameBufferHeight; // 描画領域の高さ
-	desc.BufferDesc.RefreshRate.Numerator = 60; // リフレッシュレートの分子
-	desc.BufferDesc.RefreshRate.Denominator = 1; // リフレッシュレートの分母
-	desc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED; // スキャンラインの順序は指定なし
-	desc.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED; // スケーリングの指定なし
-	desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; // 色の書式はRGBA 8bit
+	DXGI_SWAP_CHAIN_DESC1 desc = {};
+	desc.Width = m_FrameBufferWidth; // 描画領域の幅
+	desc.Height = m_FrameBufferHeight; // 描画領域の高さ
+	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; // 色の書式はRGBA 8bit
 	desc.SampleDesc.Count = 1; // マルチサンプルしない
 	desc.SampleDesc.Quality = 0; // 標準クオリティ
 	desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; // 描画結果をレンダーターゲットとして使用
 	desc.BufferCount = FRAME_BUFFER_COUNT; // バッファ数は2
-	desc.OutputWindow = m_hWnd; // 描画先のウィンドウハンドル
-	desc.Windowed = TRUE; // ウィンドウモードで表示
 	desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD; // フリップ後破棄
-	desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH; // Alt+Enterでフルスクリーン切り替えを許可
+	// Alt+Enterでフルスクリーン切り替えを許可
+	desc.Flags = m_tearingSupported	? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
 
 	// スワップチェインの生成
-	IDXGISwapChain* pSwapChain = nullptr;
-	hr = pFactory->CreateSwapChain(
+	ComPtr<IDXGISwapChain1> SwapChain1;
+	hr = factory4->CreateSwapChainForHwnd(
 		m_pQueue.Get(), // 描画コマンドを積んだコマンドキュー
+		m_hWnd,
 		&desc, // スワップチェインの設定
-		&pSwapChain // 生成したスワップチェインのポインターを受け取る
+		nullptr,
+		nullptr,
+		SwapChain1.GetAddressOf() // 生成したスワップチェインのポインターを受け取る
 	);
-	if (FAILED(hr)) {
-		pFactory->Release();
-		return false;
+	if (FAILED(hr)) return false;
+
+	if(m_tearingSupported){
+		factory4->MakeWindowAssociation(m_hWnd, DXGI_MWA_NO_ALT_ENTER);
 	}
 
 	// IDXGISwapChain3を取得
-	hr = pSwapChain->QueryInterface(IID_PPV_ARGS(m_pSwapChain.ReleaseAndGetAddressOf()));
-	if (FAILED(hr)) {
-		pFactory->Release();
-		pSwapChain->Release();
-		return false;
-	}
+	hr = SwapChain1->QueryInterface(IID_PPV_ARGS(m_pSwapChain.ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) return false;
 
 	// バックバッファ番号を取得
 	m_CurrentBackBufferIndex = m_pSwapChain->GetCurrentBackBufferIndex();
 
-	pFactory->Release();
-	pSwapChain->Release();
 	return true;
 }
 
@@ -589,7 +605,6 @@ bool Engine::CreateDepthStencil() {
 }
 
 #pragma endregion
-
 
 #pragma region パフォーマンス計測
 bool Engine::InitPerformanceGUI() {
@@ -744,8 +759,8 @@ void Engine::DrawPerformanceGUI(){
 		ImGui::Text("FPS (avg)  : %6.1f", m_perfStats.fps);
 		ImGui::Text("Frame Time : %6.2f ms", m_perfStats.frameTimeMs);
 		ImGui::Text("  min / max: %6.2f / %6.2f",
-			m_perfStats.maxFrameTimeMs,
-			m_perfStats.minFrameTimeMs);
+			m_perfStats.minFrameTimeMs,
+			m_perfStats.maxFrameTimeMs);
 
 		ImGui::PlotLines(
 			"##FrameTime",
@@ -772,8 +787,17 @@ void Engine::DrawPerformanceGUI(){
 		ImGui::Separator();
 
 		// 描画環境情報
-		ImGui::Text("Resolution : %ux%u | VSync: ON",
-			m_FrameBufferWidth, m_FrameBufferHeight);
+		ImGui::Text("Resolution : %ux%u", m_FrameBufferWidth, m_FrameBufferHeight);
+
+		bool vsync = m_vsyncEnabled;
+		if(ImGui::Checkbox("VSync [F2]", &vsync)) {
+			SetVSync(vsync);
+		}
+
+		if(!m_vsyncEnabled && !m_tearingSupported) {
+			ImGui::SameLine();
+			ImGui::TextDisabled("(Tearing N/A)");
+		}
 	}
 	ImGui::End();
 
@@ -819,5 +843,24 @@ void Engine::TogglePerformanceGUI() {
 }
 
 bool Engine::IsPerformanceGUIVisible() const { return m_showPerfGui; }
+
+#pragma endregion
+
+#pragma region VSync切り替え
+void Engine::SetVSync(bool enabled){
+	if (m_vsyncEnabled == enabled) return;
+	m_vsyncEnabled = enabled;
+
+	// 切り替え直後の計測値が旧モードと混ざらないよう集計をリセット
+	m_perfTimerValid = false;
+	m_perfAccumSec = 0.0;
+	m_perfAccumFrames = 0;
+	m_perfPeriodMinMs = FLT_MAX;
+	m_perfPeriodMaxMs = 0.0f;
+}
+
+void Engine::ToggleVSync() { SetVSync(!m_vsyncEnabled); }
+
+bool Engine::IsVSyncEnabled() const { return m_vsyncEnabled; }
 
 #pragma endregion
