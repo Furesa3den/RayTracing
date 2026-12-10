@@ -255,7 +255,7 @@ bool RayTracingPipeline::CreateStateObject()
 
 	// ── パイプラインコンフィグ（最大再帰深度） ─────────────────────────────
 	D3D12_RAYTRACING_PIPELINE_CONFIG pipelineConfig = {};
-	pipelineConfig.MaxTraceRecursionDepth = 3; // 最大再帰回数
+	pipelineConfig.MaxTraceRecursionDepth = 2; // 最大再帰回数
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_PIPELINE_CONFIG, &pipelineConfig});
 
 	// ── グローバルルートシグネチャ ─────────────────────────────────────────
