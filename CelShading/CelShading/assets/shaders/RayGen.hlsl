@@ -73,13 +73,6 @@ void RayGen()
         ray,
         payload);
     
-    payload.Color.rgb += EvaluateVolumetricLight(
-        rayOriginWorld,
-        rayDirection,
-        payload.HitDistance,
-        launchIndex,
-        g_TLAS);
-
     g_Output[launchIndex] = payload.Color;
     g_HitDist[launchIndex] = payload.HitDistance;
 }
