@@ -7,8 +7,9 @@
 // ── ライティング用定数 ─────────────────────────────────────────────────────
 static const float SHADOW_NORMAL_BIAS = 0.001f; // シャドウアクネ防止の法線方向オフセット
 static const float SPEC_SHININESS_MIN = 4.0f; // 最も粗い面の光沢指数
-static const float SPEC_SHININES_MAX = 128.0f; // 最も滑らかな面の光沢指数
-static const float BLINN_NORM_FACTOR = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
+static const float SPEC_SHININES_MAX  = 128.0f; // 最も滑らかな面の光沢指数
+static const float BLINN_NORM_FACTOR  = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
+static const float LIGHT_MIN_ATTEN    = 0.005f; // これ未満の減衰率ではシャドウレイとシェーディングを省略
 
 // シェーディングに必要なヒット地点の表面情報
 struct SurfaceInfo
@@ -45,7 +46,9 @@ bool TraceShadowRay(
     // RAY_FLAG_SKIP_CLOSEST_HIT_SHADER：影判定だけなのでClosestHitは実行しない
     TraceRay(
     	scene,
-    	RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER,
+    	RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH
+            | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER
+            | RAY_FLAG_FORCE_OPAQUE,
     	INSTANCE_MASK_ALL,
     	RAY_CONTRIB_SHADOW, // RayContributionToHitGroupIndex
     	GEOM_STRIDE_SHADOW, // MultiplierForGeometryContributionToHitGroupIndex
@@ -62,19 +65,16 @@ float3 EvaluateDirectionalLight(
 	DirectionalLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
+    if (light.Intensity <= 0.0f) return 0.0f.xxx;
 
     float3 toLight = -light.Direction;
-    float NdotL = max(dot(surface.Normal, toLight), 0.0f);
+    float NdotL = dot(surface.Normal, toLight);
 
     // 面の裏側なら早期リターン
-	//if (NdotL <= 0.0f) { return float3(0.0f, 0.0f, 0.0f); }
+	if (NdotL <= 0.0f) return 0.0f.xxx;
 
     // 平行光源は無限遠にあるが目、Tmaxに十分大きな値を指定する
-    if (TraceShadowRay(scene, surface.WorldPos, surface.Normal, toLight, RAY_TMAX))
-    {
-        return 0.0f.xxx;
-    }
+    if (TraceShadowRay(scene, surface.WorldPos, surface.Normal, toLight, RAY_TMAX)) return 0.0f.xxx;
     
     return surface.Albedo * light.Color * light.Intensity * NdotL;
 }
@@ -85,25 +85,36 @@ float3 EvaluateSpotLight(
 	SpotLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
+    if (light.Intensity <= 0.0f) return 0.0f.xxx;
 
     float3 toLight = light.Position - surface.WorldPos;
-    float distance = length(toLight);
-
+    float distSq = dot(toLight, toLight);
+    
     // 距離外なら早期リターン
-    if (distance > light.Range) { return 0.0f.xxx; }
-
+    if (distSq > light.Range * light.Range || distSq < EPSILON) return 0.0f.xxx;
+    
+    float distance = sqrt(distSq);
     float3 L = toLight / distance;
+    
+    float theta = dot(-L, light.Direction);
+    // 照射角外なら早期リターン
+    if (theta < light.OuterCos) return 0.0f.xxx;
     
     // (rawNdotLが-wrapより大きい範囲まで光を回り込ませる)
     float rawNdotL = dot(surface.Normal, L);
     float wrap = surface.Material.wrap;
-    if (rawNdotL + wrap <= 0.0f) { return 0.0f.xxx; }
+    if (rawNdotL + wrap <= 0.0f) return 0.0f.xxx;
+        
+    // 距離減衰
+    float distAtten = saturate(1.0f - (distance / light.Range));
+    distAtten *= distAtten;
     
-    float theta = dot(-L, light.Direction);
-    // 照射角外なら早期リターン
-    if (theta < light.OuterCos) { return 0.0f.xxx; }
-
+    // 角度減衰
+    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+    
+    float atten = distAtten * spotAtten;
+    if (atten < LIGHT_MIN_ATTEN) return 0.0f.xxx;
+    
     // 2．シャドウ判定
     // 全ての条件を通過した場合のみシャドウレイを発射
     // ライトより億の物体に遮られないよう、Tmaxにはライトまでの距離を指定する
@@ -112,13 +123,6 @@ float3 EvaluateSpotLight(
     {
         return 0.0f.xxx;
     }
-
-    // 距離減衰
-    float distAtten = saturate(1.0f - (distance / light.Range));
-    distAtten *= distAtten;
-
-    // 角度減衰
-    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
     
     // 3．Wrap Diffuse + Oren-Nayar
     // 陰影の境界を柔らかくする，輪郭で発散しない
@@ -128,19 +132,23 @@ float3 EvaluateSpotLight(
     float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * diffuseTerm;
 
     // 4．鏡面ハイライト(Blinn-Phong)
-    float3 H = normalize(L + surface.ViewDir);
-    float NdotH = max(dot(surface.Normal, H), 0.0f);
-    float smoothness = 1.0f - surface.Material.roughness;
-    float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
-    float3 specColor = lerp(float3(1.0f, 1.0f, 1.0f), surface.Albedo, surface.Material.metallic);
-    float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
-	float3 specular = specColor * pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * NdotL;
+    float3 specular = 0.0f.xxx;
+    if (NdotL > 0.0f && surface.Material.specularScale > 0.0f)
+    {
+        float3 H = normalize(L + surface.ViewDir);
+        float NdotH = max(dot(surface.Normal, H), 0.0f);
+        float smoothness = 1.0f - surface.Material.roughness;
+        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float3 specColor = lerp(1.0f.xxx, surface.Albedo, surface.Material.metallic);
+        float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
+        specular = specColor * pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * NdotL;
+    }
     
     // 5．Sheen(輪郭・しわの起毛光沢：浅い角度ほど強く光る)
     float3 sheen = EvaluateFabricSheen(
 		surface.Normal, surface.ViewDir, surface.Albedo, wrappedNdotL, surface.Material);
     
-    return (diffuse + specular + sheen) * light.Color * light.Intensity * distAtten * spotAtten;
+    return (diffuse + specular + sheen) * light.Color * (light.Intensity * atten);
 }
 
 
@@ -150,26 +158,36 @@ float3 EvaluateSpotLight_Hair(
 	SpotLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
-
+    if (light.Intensity <= 0.0f) return 0.0f.xxx;
+    
     float3 toLight = light.Position - surface.WorldPos;
-    float distance = length(toLight);
-
+    float distSq = dot(toLight, toLight);
+    
     // 距離外なら早期リターン
-    if (distance > light.Range) { return 0.0f.xxx; }
-
+    if (distSq > light.Range * light.Range || distSq < EPSILON) return 0.0f.xxx;
+    
+    float distance = sqrt(distSq);
     float3 L = toLight / distance;
+    
+    float theta = dot(-L, light.Direction);
+    // 照射角外なら早期リターン
+    if (theta < light.OuterCos) return 0.0f.xxx;
     
     // 1．Wrapを考慮した裏面判定
     // (rawNdotLが-wrapより大きい範囲まで光を回り込ませる)
     float rawNdotL = dot(surface.Normal, L);
     float wrap = surface.Material.wrap;
-    if (rawNdotL + wrap <= 0.0f) { return 0.0f.xxx; }
-    
-    float theta = dot(-L, light.Direction);
-    // 照射角外なら早期リターン
-    if (theta < light.OuterCos) { return 0.0f.xxx; }
+    if (rawNdotL + wrap <= 0.0f) return 0.0f.xxx;
+        
+    // 距離減衰
+    float distAtten = saturate(1.0f - (distance / light.Range));
+    distAtten *= distAtten;
 
+    // 角度減衰
+    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+    float atten = distAtten * spotAtten;
+    if (atten < LIGHT_MIN_ATTEN) return 0.0f.xxx;
+    
     // 2．シャドウ判定
     // 全ての条件を通過した場合のみシャドウレイを発射
     // ライトより億の物体に遮られないよう、Tmaxにはライトまでの距離を指定する
@@ -179,13 +197,6 @@ float3 EvaluateSpotLight_Hair(
         return 0.0f.xxx;
     }
 
-    // 距離減衰
-    float distAtten = saturate(1.0f - (distance / light.Range));
-    distAtten *= distAtten;
-
-    // 角度減衰
-    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
-    
     // 3．Wrap Diffuse + Oren-Nayar
     // 陰影の境界を柔らかくする，輪郭で発散しない
     float NdotL = max(rawNdotL, 0.0f);
@@ -210,7 +221,7 @@ float3 EvaluateSpotLight_Hair(
     // 拡散反射がすでに明るい部分ではハイライトを控えめにして白飛びを防ぐ
     float3 specHeadroom = 1.0f - saturate(diffuse) * HAIR_SPEC_DIFFUSE_SUPPRESS;
         
-    return (diffuse + specular * specHeadroom + rim) * light.Color * light.Intensity * distAtten * spotAtten;
+    return (diffuse + specular * specHeadroom + rim) * light.Color * (light.Intensity * atten);
 }
 
 #endif

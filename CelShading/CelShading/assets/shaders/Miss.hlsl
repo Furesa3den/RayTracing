@@ -10,10 +10,6 @@
 static const float3 SKY_HORIZON_COLOR = float3(0.5f, 0.5f, 0.5f); // 下側(地平線寄り・薄いグレー)
 static const float3 SKY_ZENITH_COLOR = float3(0.3f, 0.5f, 0.8f); // 上側(天頂寄り・薄いブルー)
 
-// グローバルルートシグネチャのTLAS
-// ボリュームフォグのシャドウ判定用
-RaytracingAccelerationStructure g_Scene : register(t0);
-
 // ─────────────────────────────────────────────────────────────────────────────
 //  ミスシェーダー (MissShaderIndex = 0)
 //  レイがどのジオメトリにも当たらなかった場合に呼ばれる。

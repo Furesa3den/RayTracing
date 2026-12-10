@@ -94,7 +94,6 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
 
     hit.UV = v0.UV * bary.x + v1.UV * bary.y + v2.UV * bary.z;
     float3 objectNormal = v0.Normal * bary.x + v1.Normal * bary.y + v2.Normal * bary.z;
-    float3 objectTangent = v0.Tangent * bary.x + v1.Tangent * bary.y + v2.Tangent * bary.z;
 
     if (isPrimary)
     {
@@ -137,11 +136,16 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
 
         hit.Lod = delta + log2(max(coneWidth / cosTheta, TINY_EPSILON));
         hit.Lod = max(hit.Lod, 0.0f); // 拡大時（負の LOD）は、最も細かいミップ0を使う
+                
+        float3 objectTangent = v0.Tangent * bary.x + v1.Tangent * bary.y + v2.Tangent * bary.z;
+        hit.WorldTangent = mul((float3x3) ObjectToWorld3x4(), objectTangent);
+    
     }
     else
     {
         // 反射レイは粗めの固定ミップで高速サンプリング
         hit.Lod = 2.0f;
+        hit.WorldTangent = 0.0f.xxx;
     }
 
     // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
@@ -151,8 +155,6 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
     float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, hit.UV, hit.Lod);
     hit.Albedo = texColor.rgb;
 
-    hit.WorldTangent = mul((float3x3) ObjectToWorld3x4(), objectTangent);
-    
     return hit;
 }
 
@@ -167,6 +169,18 @@ void ClosestHit(inout RayPayload payload,
     {
         // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
         ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
+    }
+   
+    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
+    // シャドウレイは撃たない
+    if (payload.Depth > 0u)
+    {
+        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        // ※ 影無しの簡易拡散だけ足す関数を用意すると映り込みの明るさも維持できる
+        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
+        payload.Color = float4(reflColor, 1.0f);
+        payload.HitDistance = RayTCurrent();
+        return;
     }
     
     // ── テクスチャサンプリング ───────────────────────────────────────────────
@@ -203,18 +217,6 @@ void ClosestHit(inout RayPayload payload,
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
     
-    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
-    // シャドウレイは撃たない
-    if (payload.Depth > 0u)
-    {
-        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
-        // ※ 影無しの簡易拡散だけ足す関数を用意すると映り込みの明るさも維持できる
-        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
-        payload.Color = float4(reflColor, 1.0f);
-        payload.HitDistance = RayTCurrent();
-        return;
-    }
-
     // １．環境光の計算(うっすらSheenを加える)
     float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
 	float3 finalColor = (surface.Albedo + ambSheen) * g_AmbientColor + surface.Material.emissive;
@@ -289,16 +291,6 @@ void ClosestHit_Hair(inout RayPayload payload,
         ApplyHairDetail(hit.UV, hit.Lod, hit.WorldTangent, hit.Normal, hit.Albedo);        
     }
     
-    // ── ライティング計算 ───────────────────────────────────────────────
-    SurfaceInfo surface;
-    surface.WorldPos = hit.WorldPos;
-    surface.Normal = hit.Normal;
-    surface.WorldTangent = hit.WorldTangent;
-    surface.UV = hit.UV;
-    surface.ViewDir = -WorldRayDirection();
-    surface.Albedo = hit.Albedo;
-    surface.Material = g_Material;
-        
     // 反射レイ(2次レイ)は軽量シェーディングで即リターン
     // シャドウレイは撃たない
     if (payload.Depth > 0u)
@@ -311,6 +303,16 @@ void ClosestHit_Hair(inout RayPayload payload,
         return;
     }
     
+    // ── ライティング計算 ───────────────────────────────────────────────
+    SurfaceInfo surface;
+    surface.WorldPos = hit.WorldPos;
+    surface.Normal = hit.Normal;
+    surface.WorldTangent = hit.WorldTangent;
+    surface.UV = hit.UV;
+    surface.ViewDir = -WorldRayDirection();
+    surface.Albedo = hit.Albedo;
+    surface.Material = g_Material;
+            
     // １．環境光の計算(うっすらSheenを加える)
     float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
     float3 finalColor = (surface.Albedo + ambSheen) * g_AmbientColor + surface.Material.emissive;
@@ -333,8 +335,18 @@ void ClosestHit_Hair(inout RayPayload payload,
 void ClosestHit_Eye(inout RayPayload payload,
 	in BuiltInTriangleIntersectionAttributes attr)
 {
-    HitSurface hit = FetchHitSurface(attr, true);
+    bool isPrimary = (payload.Depth == 0u);
+    HitSurface hit = FetchHitSurface(attr, isPrimary);
 
+    if (!isPrimary)
+    {
+        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
+        payload.Color = float4(reflColor, 1.0f);
+        payload.HitDistance = RayTCurrent();
+        return;
+    }
+    
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
