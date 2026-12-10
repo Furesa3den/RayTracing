@@ -239,6 +239,7 @@
     <ClInclude Include="include\Core\Engine.h" />
     <ClInclude Include="include\Graphics\IndexBuffer.h" />
     <ClInclude Include="include\Objects\Camera.h" />
+    <ClInclude Include="include\Objects\Models\Animation.h" />
     <ClInclude Include="include\Objects\Models\Model.h" />
     <ClInclude Include="include\Graphics\PipelineState.h" />
     <ClInclude Include="include\Objects\Models\Alicia.h" />

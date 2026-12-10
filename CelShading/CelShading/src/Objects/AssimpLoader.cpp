@@ -209,6 +209,74 @@ bool AssimpLoader::Load(ImportSettings settings) {
 	return true;
 }
 
+bool AssimpLoader::LoadAnimation(const std::wstring& filePath, AnimationClip& outClip){
+	Assimp::Importer importer;
+
+	// ※ 重要：モデル本体（AssimpLoader::Load）と同じ左手座標系変換フラグを必ず揃える
+	//    モデル読み込みで aiProcess_ConvertToLeftHanded を使っているならここにも付ける
+	unsigned int flags = aiProcess_ConvertToLeftHanded;
+
+	std::string path = ToUTF8(filePath);
+	const aiScene* scene = importer.ReadFile(path, flags);
+
+	// ※ 注意：モーション専用 FBX（メッシュなし）は AI_SCENE_FLAGS_INCOMPLETE が立つため
+	//    フラグではなく scene != nullptr と mNumAnimations > 0 で判定する
+	if(!scene || scene->mNumAnimations == 0){
+		DebugLog("アニメーション読み込み失敗: %ls\n", filePath.c_str());
+		return false;
+	}
+
+	const aiAnimation* anim = scene->mAnimations[0];
+	outClip.Name = anim->mName.C_Str();
+	outClip.Duration = static_cast<float>(anim->mDuration);
+	outClip.TicksPerSecond = (anim->mTicksPerSecond > 0.0)
+		? static_cast<float>(anim->mTicksPerSecond)
+		: 30.0f;
+	outClip.Channels.clear();
+
+	for(unsigned int i = 0; i<anim->mNumChannels; ++i){
+		const aiNodeAnim* ch = anim->mChannels[i];
+		NodeAnimation nodeAnim;
+		nodeAnim.NodeName = ch->mNodeName.C_Str();
+
+		nodeAnim.Positions.reserve(ch->mNumPositionKeys);
+		for(unsigned int k = 0; k<ch->mNumPositionKeys; ++k){
+			const auto& key = ch->mPositionKeys[k];
+			nodeAnim.Positions.push_back({
+				static_cast<float>(key.mTime),
+				{ key.mValue.x, key.mValue.y, key.mValue.z }
+			});
+		}
+
+		nodeAnim.Rotations.reserve(ch->mNumRotationKeys);
+		for(unsigned int k = 0; k<ch->mNumRotationKeys; ++k){
+			const auto& key = ch->mRotationKeys[k];
+			// ※ Assimpは(w, x, y, z)、DirectXMathは(x, y, z, w)の順
+			nodeAnim.Rotations.push_back({
+				static_cast<float>(key.mTime),
+				{ key.mValue.x, key.mValue.y, key.mValue.z, key.mValue.w }
+			});
+		}
+
+		nodeAnim.Scales.reserve(ch->mNumScalingKeys);
+		for (unsigned int k = 0; k < ch->mNumScalingKeys; ++k){
+			const auto& key = ch->mScalingKeys[k];
+			nodeAnim.Scales.push_back({
+				static_cast<float>(key.mTime),
+				{ key.mValue.x, key.mValue.y, key.mValue.z }
+				});
+		}
+
+		outClip.Channels[nodeAnim.NodeName] = std::move(nodeAnim);
+	}
+
+#ifdef _DEBUG
+	DebugLog("Animation loaded: %s (duration=%.2f, tps=%.2f, channels=%zu)\n",
+		outClip.Name.c_str(), outClip.Duration, outClip.TicksPerSecond, outClip.Duration.size());
+#endif
+	return true;
+}
+
 void AssimpLoader::LoadMesh(Mesh& dst, const aiMesh* src, bool inverseU, bool inverseV, Skeleton* skeleton) {
 	aiVector3D zero3D(0.0f, 0.0f, 0.0f);
 	aiColor4D zeroColor(0.0f, 0.0f, 0.0f, 0.0f);
