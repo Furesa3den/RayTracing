@@ -798,6 +798,27 @@ void Engine::DrawPerformanceGUI(){
 			ImGui::ProgressBar(ratio, ImVec2(240.0f, 14.0f));
 		}
 
+		if(m_rayStats.valid){
+			const uint64_t totalRays =
+				static_cast<uint64_t>(m_rayStats.primary) +
+				static_cast<uint64_t>(m_rayStats.reflect) +
+				static_cast<uint64_t>(m_rayStats.shadow) +
+				static_cast<uint64_t>(m_rayStats.volFog);
+
+			const double pixelCount =
+				static_cast<double>(m_FrameBufferWidth) * static_cast<double>(m_FrameBufferHeight);
+			const double raysPerPixel = (pixelCount > 0.0) ? (totalRays / pixelCount) : 0.0;
+			const double mraysPerSec = (totalRays * static_cast<double>(m_perfStats.fps)) / 1e6;
+
+			ImGui::Separator();
+			ImGui::Text("Rays / Frame : %llu (%.2f / px)", totalRays, raysPerPixel);
+			ImGui::Text("Throughput   : %.1f MRays/s", mraysPerSec);
+			ImGui::Text("Primary      : %u", m_rayStats.primary);
+			ImGui::Text("Reflect      : %u", m_rayStats.reflect);
+			ImGui::Text("Shadow       : %u", m_rayStats.shadow);
+			ImGui::Text("VolFog       : %u", m_rayStats.volFog);
+		}
+
 		ImGui::Separator();
 
 		// 描画環境情報
@@ -812,6 +833,8 @@ void Engine::DrawPerformanceGUI(){
 			ImGui::SameLine();
 			ImGui::TextDisabled("(Tearing N/A)");
 		}
+
+		
 	}
 	ImGui::End();
 
@@ -854,6 +877,10 @@ void Engine::TogglePerformanceGUI() {
 		m_perfPeriodMinMs = FLT_MAX;
 		m_perfPeriodMaxMs = 0.0f;
 	}
+}
+
+void Engine::SetRayStats(const RayStats& stats){
+	m_rayStats = stats;
 }
 
 bool Engine::IsPerformanceGUIVisible() const { return m_showPerfGui; }

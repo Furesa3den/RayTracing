@@ -256,7 +256,8 @@ void ClosestHit(inout RayPayload payload,
             reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
             reflPayload.Depth = payload.Depth + 1;
             reflPayload.HitDistance = RAY_TMAX;
-
+            
+            CountRay(RAY_STAT_REFLECT);
             TraceRay(
         	    g_Scene,
         	    RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_FORCE_OPAQUE,

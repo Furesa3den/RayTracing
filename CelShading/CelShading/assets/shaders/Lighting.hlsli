@@ -41,7 +41,8 @@ bool TraceShadowRay(
 
     ShadowPayload payload;
     payload.isShadowed = true; // ヒットした場合は遮蔽ありとみなす
-
+                    
+    CountRay(RAY_STAT_SHADOW);
     // RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH：1つでも遮蔽物に当たれば即探索終了
     // RAY_FLAG_SKIP_CLOSEST_HIT_SHADER：影判定だけなのでClosestHitは実行しない
     TraceRay(

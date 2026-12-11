@@ -80,7 +80,7 @@ bool RayTracingScene::Init()
 			m_spotLightTarget.x,
 			m_spotLightTarget.y - 800.0f,
 			m_spotLightTarget.z - 1000.0f),
-		.innerCos = cosf(XMConvertToRadians(10.0f)),
+		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(10.0f)),
 		.intensity = 0.7f,
@@ -140,7 +140,8 @@ bool RayTracingScene::Init()
 
 	// ── 出力バッファ（UAV）/ DXR ディスクリプタヒープ ─────────────────────
 	if (!CreateOutputBuffer()) { return false; }
-	if (!CreateDxrDescriptorHeap()) { return false; }
+	if(!CreateRayCountBuffers()) { return false; }
+ 	if (!CreateDxrDescriptorHeap()) { return false; }
 
 	// ── テクスチャロード（ヒープ生成後に行う） ──────────────────────────────
 	for (UINT m = 0; m < kModelCount; m++) {
@@ -200,6 +201,10 @@ void RayTracingScene::Update()
 		{
 			m_camera->Orbit(-delta.x * 0.005f, delta.y * 0.005f);
 		}
+	}
+
+	if(input.IsMouseDown(MouseButton::Middle)){
+
 	}
 
 	bool aimMoved = false;
@@ -675,6 +680,26 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 }
 
 void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT currentIndex){
+	// ── 0. 前フレーム（同スロット）のレイ本数を読み取って GUI へ渡す ──────
+	ReadbackRayStats(currentIndex);
+
+	// ── カウンタバッファを 0 クリア（UAV → COPY_DEST → UAV） ──────────────
+	{
+		D3D12_RESOURCE_BARRIER toCopyDst = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_rayCountBuffer.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_COPY_DEST);
+		cmd->ResourceBarrier(1, &toCopyDst);
+
+		cmd->CopyResource(m_rayCountBuffer.Get(), m_rayCountZeroUpload.Get());
+
+		D3D12_RESOURCE_BARRIER toUav = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_rayCountBuffer.Get(),
+			D3D12_RESOURCE_STATE_COPY_DEST,
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		cmd->ResourceBarrier(1, &toUav);
+	}
+	
 	auto getGpuHandle = [&](UINT slot) {
 		auto handle = m_dxrDescHeap->GetGPUDescriptorHandleForHeapStart();
 		handle.ptr += static_cast<SIZE_T>(slot) * m_dxrDescIncrementSize;
@@ -695,6 +720,7 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_OUTPUT_UAV));
 	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV));
 	cmd->SetComputeRootConstantBufferView(2, m_rayTracingCB[currentIndex]->GetAddress());
+	cmd->SetComputeRootUnorderedAccessView(3, m_rayCountBuffer->GetGPUVirtualAddress());
 
 	D3D12_DISPATCH_RAYS_DESC primaryDesc =
 		m_pipeline.MakeDispatchRaysDesc(WINDOW_WIDTH, WINDOW_HEIGHT, 0);
@@ -718,6 +744,25 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	D3D12_DISPATCH_RAYS_DESC volFogDesc =
 		m_pipeline.MakeDispatchRaysDesc(m_halfWidth, m_halfHeight, 1);
 	cmd->DispatchRays(&volFogDesc);
+
+	// ── レイ本数カウンタを Readback バッファへコピー ──────────────────────
+	{
+		D3D12_RESOURCE_BARRIER toCopySrc = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_rayCountBuffer.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_COPY_SOURCE);
+		cmd->ResourceBarrier(1, &toCopySrc);
+
+		cmd->CopyResource(m_rayCountReadback[currentIndex].Get(), m_rayCountBuffer.Get());
+
+		D3D12_RESOURCE_BARRIER toUav = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_rayCountBuffer.Get(),
+			D3D12_RESOURCE_STATE_COPY_SOURCE,
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		cmd->ResourceBarrier(1, &toUav);
+
+		m_rayCountReady[currentIndex] = true;
+	}
 
 	// ── バリア (Pass 2 → Pass 3) ───────────────────────────────────────────
 	//   - 半解像度フォグを UAV → SRV へ遷移
@@ -762,4 +807,66 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 		};
 		cmd->ResourceBarrier(_countof(restoreBarriers), restoreBarriers);
 	}
+}
+
+bool RayTracingScene::CreateRayCountBuffers()
+{
+	constexpr UINT64 bufferSize = sizeof(uint32_t) * kRayStatCount;
+
+	// 1. GPU カウンタ本体（UAV 状態で作成）
+	m_rayCountBuffer = CreateBuffer(
+		bufferSize,
+		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+		D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+		D3D12_HEAP_TYPE_DEFAULT);
+	if (!m_rayCountBuffer) { return false; }
+
+	// 2. 毎フレームの 0 クリア用 Upload バッファ
+	m_rayCountZeroUpload = CreateBuffer(
+		bufferSize,
+		D3D12_RESOURCE_FLAG_NONE,
+		D3D12_RESOURCE_STATE_GENERIC_READ,
+		D3D12_HEAP_TYPE_UPLOAD);
+	if (!m_rayCountZeroUpload) { return false; }
+
+	void* pZero = nullptr;
+	if (FAILED(m_rayCountZeroUpload->Map(0, nullptr, &pZero))) { return false; }
+	std::memset(pZero, 0, bufferSize);
+	m_rayCountZeroUpload->Unmap(0, nullptr);
+
+	// 3. CPU 読み取り用 Readback バッファ（フレーム数分）
+	for (UINT i = 0; i < Engine::FRAME_BUFFER_COUNT; ++i)
+	{
+		m_rayCountReadback[i] = CreateBuffer(
+			bufferSize,
+			D3D12_RESOURCE_FLAG_NONE,
+			D3D12_RESOURCE_STATE_COPY_DEST,
+			D3D12_HEAP_TYPE_READBACK);
+		if (!m_rayCountReadback[i]) { return false; }
+
+		void* pMapped = nullptr;
+		if (FAILED(m_rayCountReadback[i]->Map(0, nullptr, &pMapped))) { return false; }
+		m_mappedRayCountReadback[i] = static_cast<const uint32_t*>(pMapped);
+		m_rayCountReady[i] = false;
+	}
+
+	return true;
+}
+
+void RayTracingScene::ReadbackRayStats(UINT currentIndex)
+{
+	if (!m_rayCountReady[currentIndex] || !m_mappedRayCountReadback[currentIndex])
+	{
+		return;
+	}
+
+	// MoveToNextFrame() により、このスロットの前フレーム GPU 完了は保証済み
+	const uint32_t* counts = m_mappedRayCountReadback[currentIndex];
+	Engine::RayStats stats = {};
+	stats.primary = counts[0];
+	stats.reflect = counts[1];
+	stats.shadow = counts[2];
+	stats.volFog = counts[3];
+	stats.valid = true;
+	g_Engine->SetRayStats(stats);
 }
