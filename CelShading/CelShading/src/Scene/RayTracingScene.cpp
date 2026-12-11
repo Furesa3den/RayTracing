@@ -45,6 +45,7 @@ bool RayTracingScene::Init()
 	m_totalMeshes = 0;
 
 	m_models[0] = new Objects::Models::Alicia();
+	m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
 	m_meshBase[0] = m_totalMeshes;
 	m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
 
@@ -175,6 +176,8 @@ bool RayTracingScene::Init()
 
 	if (!m_pipeline.BuildShaderTable(hitRecords)) { return false; }
 
+	m_prevTime = std::chrono::steady_clock::now();
+
 	DebugLog("レイトレーシングシーンの初期化に成功\n");
 	return true;
 }
@@ -184,6 +187,19 @@ bool RayTracingScene::Init()
 // ─────────────────────────────────────────────────────────────────────────────
 void RayTracingScene::Update()
 {
+	// 経過時間(秒)を算出(ウィンドウ移動などで極端に大きくなった場合の上限ガードつき)
+	auto now = std::chrono::steady_clock::now();
+	float deltaTime = std::chrono::duration<float>(now - m_prevTime).count();
+	m_prevTime = now;
+	if (deltaTime > 0.1f) deltaTime = 0.1f;
+
+	// モーション再生&スキニング
+	for (UINT m=0; m<kModelCount; ++m){
+		if(m_models[m] && m_models[m]->HasSkeleton()){
+			m_models[m]->UpdateAnimation(deltaTime);
+		}
+	}
+
 	const auto& input = g_Engine->GetInput();
 
 	float wheel = input.GetMouseWheel();

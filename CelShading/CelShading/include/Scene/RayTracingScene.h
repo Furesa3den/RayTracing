@@ -8,6 +8,7 @@
 #include "Core/ComPtr.h"
 #include <d3d12.h>
 #include <vector>
+#include <chrono>
 
 #include "Objects/Camera.h"
 
@@ -57,6 +58,8 @@ public:
 	void Draw()   override;
 
 private:
+	std::chrono::steady_clock::time_point m_prevTime{};
+
 	// ── モデルデータ ──────────────────────────────────────────────────────────
 	// 表示するモデル数
 	static constexpr UINT kModelCount = 2;

@@ -278,6 +278,20 @@ namespace Objects {
 			const auto& node = m_skeleton.Nodes[i];
 			XMMATRIX local = XMLoadFloat4x4(&node.LocalTransform);
 
+			// 再生中のアニメーションにこのノードのチャンネルがあれば補間行列に差し替え
+			if(m_hasAnim){
+				auto it = m_animation.Channels.find(node.Name);
+				if(it != m_animation.Channels.end()){
+					const auto& ch = it->second;
+					XMVECTOR S = SampleVectorKeys(ch.Scales, m_animTime, XMVectorSet(1.0f, 1.0f, 1.0f, 0.0f));
+					XMVECTOR R = SampleQuatKeys(ch.Rotations, m_animTime);
+					XMVECTOR T = SampleVectorKeys(ch.Positions, m_animTime, XMVectorZero());
+					local = XMMatrixScalingFromVector(S)
+						* XMMatrixRotationQuaternion(R)
+						* XMMatrixTranslationFromVector(T);
+				}
+			}
+
 			if (node.ParentIndex >= 0) {
 				globalTransforms[i] = local * globalTransforms[node.ParentIndex];
 			}
