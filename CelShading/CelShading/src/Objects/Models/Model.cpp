@@ -11,6 +11,55 @@
 
 namespace fs = std::filesystem;
 
+namespace
+{
+	XMVECTOR SampleVectorKeys(
+		const std::vector<VectorKey>& keys,
+		float time,
+		XMVECTOR defaultValue)
+	{
+		if (keys.empty()) return defaultValue;
+		if (keys.size() == 1 || time <= keys.front().Time) return XMLoadFloat3(&keys.front().Value);
+		if (time >= keys.back().Time) return XMLoadFloat3(&keys.back().Value);
+
+		for (size_t i = 0; i + 1 < keys.size(); ++i)
+		{
+			if (time < keys[i + 1].Time)
+			{
+				float dt = keys[i + 1].Time - keys[i].Time;
+				float t = (dt > 0.0f) ? (time - keys[i].Time) / dt : 0.0f;
+				return XMVectorLerp(
+					XMLoadFloat3(&keys[i].Value),
+					XMLoadFloat3(&keys[i + 1].Value),
+					t);
+			}
+		}
+		return XMLoadFloat3(&keys.back().Value);
+	}
+
+	XMVECTOR SampleQuatKeys(const std::vector<QuatKey>& keys, float time)
+	{
+		if (keys.empty()) return XMQuaternionIdentity();
+		if (keys.size() == 1 || time <= keys.front().Time) return XMLoadFloat4(&keys.front().Value);
+		if (time >= keys.back().Time) return XMLoadFloat4(&keys.back().Value);
+
+		for (size_t i = 0; i + 1 < keys.size(); ++i)
+		{
+			if (time < keys[i + 1].Time)
+			{
+				float dt = keys[i + 1].Time - keys[i].Time;
+				float t = (dt > 0.0f) ? (time - keys[i].Time) / dt : 0.0f;
+				XMVECTOR q0 = XMLoadFloat4(&keys[i].Value);
+				XMVECTOR q1 = XMLoadFloat4(&keys[i + 1].Value);
+
+				// XMQuaternionSlerpは内部で最短毛色を選択しt球面線形補完する
+				return XMQuaternionNormalize(XMQuaternionSlerp(q0, q1, t));
+			}
+		}
+		return XMLoadFloat4(&keys.back().Value);
+	}
+}
+
 namespace Objects {
 
 	Model::Model(const wchar_t* filePath, bool inverseU, bool inverseV, bool loadBones)
@@ -127,6 +176,29 @@ namespace Objects {
 			auto srvDesc = mainTex->ViewDesc();
 			device->CreateShaderResourceView(mainTex->Resource(), &srvDesc, cpuHandle);
 		}
+	}
+
+	bool Model::LoadAnimation(const wchar_t* filePath)
+	{
+		AssimpLoader loader;
+		if (!loader.LoadAnimation(filePath, m_animation))
+		{
+			return false;
+		}
+
+		m_animTime = 0.0f;
+		m_hasAnim = true;
+
+#ifdef _DEBUG
+		// モデル側と一致したチャンネル数を確認(0件ならボーン名不一致)
+		size_t matched = 0;
+		for (const auto& node:m_skeleton.Nodes)
+		{
+			if (m_animation.Channels.count(node.Name)) ++matched;
+			DebugLog("Animation channel match: %zu / %zu nodes\n", matched, m_skeleton.Nodes.size());
+		}
+#endif
+		return true;
 	}
 
 #pragma endregion
@@ -278,6 +350,20 @@ namespace Objects {
 			// 4．GPUの頂点バッファを更新
 			m_vertexBuffers[m]->Update(dstVerts.data(), sizeof(Vertex) * dstVerts.size());
 		}
+	}
+
+	void Model::UpdateAnimation(float deltaTime){
+		if (!m_hasAnim || m_animation.Duration <= 0.0f) return;
+
+		m_animTime += deltaTime * m_animation.TicksPerSecond;
+		if(m_loopAnim){
+			m_animTime = std::fmod(m_animTime, m_animation.Duration);
+		}
+		else if (m_animTime > m_animation.Duration){
+			m_animTime = m_animation.Duration;
+		}
+
+		UpdateSkinning();
 	}
 
 #pragma endregion
