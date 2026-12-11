@@ -28,6 +28,32 @@ static const float3 DIELECTRIC_F0 = 0.04f.xxx; // 非金属の正面フレネル
 static const float FRESNEL_POWER = 5.0f; // Schlickフレネル近似の指数
 static const uint SPOT_LIGHT_COUNT = 3u; // シーン内のスポットライト数
 
+// ── レイ本数計測用カウンタ（Root UAV: u3） ────────────────────────────────
+#ifndef ENABLE_RAY_STATS
+#define ENABLE_RAY_STATS 1
+#endif
+
+static const uint RAY_STAT_PRIMARY = 0u; // プライマリレイ
+static const uint RAY_STAT_REFLECT = 1u; // 鏡面反射レイ
+static const uint RAY_STAT_SHADOW  = 2u; // ライティング用シャドウレイ
+static const uint RAY_STAT_VOLFOG  = 3u; // ボリュームフォグ用シャドウレイ
+
+#if ENABLE_RAY_STATS
+RWStructuredBuffer<uint> g_RayCounters : register(u3);
+#endif
+
+// Wave単位で加算を集約し、アトミック競合による計測オーバーヘッドを抑える
+void CountRay(uint statIndex)
+{
+    uint activeCount = WaveActiveCountBits(true);
+    if (WaveIsFirstLane())
+    {
+        InterlockedAdd(g_RayCounters[statIndex], activeCount);
+    }
+}
+
+
+
 // 平行光源データ
 struct DirectionalLight
 {

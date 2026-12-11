@@ -130,6 +130,17 @@ private:
 	bool CreateDxrDescriptorHeap();
 	void UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT currentIndex);
 
+	// ── レイ本数計測用バッファ（GPU カウンタ） ────────────────────────────
+	static constexpr UINT kRayStatCount = 4;
+	ComPtr<ID3D12Resource> m_rayCountBuffer;
+	ComPtr<ID3D12Resource> m_rayCountZeroUpload;
+	ComPtr<ID3D12Resource> m_rayCountReadback[Engine::FRAME_BUFFER_COUNT];
+	const uint32_t* m_mappedRayCountReadback[Engine::FRAME_BUFFER_COUNT] = {};
+	bool m_rayCountReady[Engine::FRAME_BUFFER_COUNT] = {};
+
+	bool CreateRayCountBuffers();
+	void ReadbackRayStats(UINT currentIndex);
+
 	// ── ヘルパー ──────────────────────────────────────────────────────────────
 	// GPU上にバッファを確保する汎用ヘルパー
 	static ComPtr<ID3D12Resource> CreateBuffer(

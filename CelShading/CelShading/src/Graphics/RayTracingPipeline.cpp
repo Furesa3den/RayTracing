@@ -75,11 +75,12 @@ bool RayTracingPipeline::Init()
 bool RayTracingPipeline::CreateRootSignature()
 {
 	// ── グローバルルートシグネチャ ─────────────────────────────────────────
-	//   0: DescriptorTable → UAV (u0) 出力画像
-	//   1: DescriptorTable → SRV (t0) TLAS
-	//   2: CBV (b0)					カメラ / ライト定数
+	//   0: DescriptorTable → UAV (u0..u2) 出力 / ヒット距離 / 半解像度フォグ
+	//   1: DescriptorTable → SRV (t0..t1) TLAS / ヒット距離SRV
+	//   2: CBV (b0)					    カメラ / ライト定数
+	//   3: Toot UAV (u3)                   レイ本数カウンタ
 	{
-		CD3DX12_ROOT_PARAMETER params[3] = {};
+		CD3DX12_ROOT_PARAMETER params[4] = {};
 
 		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
@@ -88,6 +89,8 @@ bool RayTracingPipeline::CreateRootSignature()
 		params[1].InitAsDescriptorTable(1, &srvRange);
 
 		params[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_ALL);
+
+		params[3].InitAsUnorderedAccessView(3, 0);
 
 		D3D12_ROOT_SIGNATURE_DESC desc = {};
 		desc.NumParameters = _countof(params);

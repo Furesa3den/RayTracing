@@ -132,7 +132,8 @@ bool TraceVolFogShadowRay(
     
     ShadowPayload payload;
     payload.isShadowed = true;
-    
+                
+    CountRay(RAY_STAT_VOLFOG);
     TraceRay(
         scene,
         RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH

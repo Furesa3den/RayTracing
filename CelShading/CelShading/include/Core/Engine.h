@@ -17,6 +17,14 @@ class Engine {
 public:
 	enum { FRAME_BUFFER_COUNT = 2 }; // ダブルバッファリングするので2
 
+	struct RayStats {
+		uint32_t primary = 0; // プライマリレイ
+		uint32_t reflect = 0; // 鏡面反射レイ
+		uint32_t shadow  = 0; // ライティング用シャドウレイ
+		uint32_t volFog  = 0; // ボリュームフォグ用シャドウレイ
+		bool valid       = false;
+	};
+
 public:
 	bool Init(HWND hwnd, UINT windowWidth, UINT windowHeight); // エンジン初期化
 
@@ -50,6 +58,8 @@ public:
 	void SetVSync(bool enabled);
 	void ToggleVSync();
 	bool IsVSyncEnabled() const;
+
+	void SetRayStats(const RayStats& stats);
 
 public: // 外からアクセスしたいのでGetterとして公開するもの
 	ID3D12Device6* Device();
@@ -143,6 +153,7 @@ private: // パフォーマンス計測・GUI用
 	std::chrono::steady_clock::time_point m_prevFrameTime{};
 	double m_memUpdateAccumSec = kPerfMemUpdateSec; // 初回フレームで即計測する
 	PerfStats m_perfStats{};
+	RayStats m_rayStats{};
 	double m_perfAccumSec = 0.0; // 集計中の経過時間(秒)
 	uint32_t m_perfAccumFrames = 0; // 集計中のフレーム数
 	float m_perfPeriodMinMs = FLT_MAX; // 集計期間内の最小FrameTime

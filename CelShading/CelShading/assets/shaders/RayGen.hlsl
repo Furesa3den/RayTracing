@@ -63,6 +63,8 @@ void RayGen()
     const uint rayFlags = RAY_FLAG_NONE;
 #endif
 
+                
+    CountRay(RAY_STAT_PRIMARY);
     TraceRay(
         g_TLAS,
         rayFlags,
