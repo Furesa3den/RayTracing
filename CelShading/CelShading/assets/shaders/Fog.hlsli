@@ -30,7 +30,7 @@ static const float VOLFOG_SCATTER_STRENGTH  = 10.0f; // スポットライトの
 static const float VOLFOG_ANISOTROPY        = 0.30f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
 static const float VOLFOG_ISO_BLEND         = 0.75f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
 static const float VOLFOG_ISO_PHASE         = 1.0f / (4.0f * PI); // 等方性位相定数(事前計算)
-static const float VOLFOG_HEIGHT_FALLOFF    = 0.000f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
+static const float VOLFOG_HEIGHT_FALLOFF    = 0.003f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
 static const float VOLFOG_MIN_CONTRIB       = 0.01f; // これ未満の減衰率ではシャドウレイを省略
 
 // ── ディザリング用定数（Interleaved Gradient Noise） ───────────────────────
