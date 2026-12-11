@@ -144,10 +144,13 @@
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /D "$(SolutionDir)packages\assimp_native.redist.4.0.1\build\native\bin\x64\v141\Debug\assimp-vc140-mt.dll" "$(OutDir)"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"</Command>
+if not exist "$(OutDir)Shaders" mkdir "$(OutDir)Shaders"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomExtractCS.cso" "$(ProjectDir)assets\shaders\BloomExtractCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"</Command>
       <Message>Copying DLLs and compiling DXR shaders...</Message>
     </PostBuildEvent>
     <Manifest>
@@ -171,11 +174,12 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir)external\Dear_ImGui\backends;$(ProjectDir)external\Dear_ImGui;$(ProjectDir)include;$(ProjectDir)external\DirectXTex</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>$(ProjectDir)external\DirectXTex\Debug\DirectXTex.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;d3dcompiler.lib;$(ProjectDir)external\DirectXTex\Release\DirectXTex.lib;$(SolutionDir)packages\assimp_native.4.0.1\build\native\lib\x64\v141\Release\assimp-vc140-mt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -188,11 +192,14 @@
       <EntryPointName />
     </FxCompile>
     <PostBuildEvent>
-      <Command>xcopy /Y /D "$(SolutionDir)packages\assimp_native.redist.4.0.1\build\native\bin\x64\v141\Debug\assimp-vc140-mt.dll" "$(OutDir)"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"</Command>
+      <Command>xcopy /Y /D "$(SolutionDir)packages\assimp_native.redist.4.0.1\build\native\bin\x64\v141\Release\assimp-vc140-mt.dll" "$(OutDir)"
+if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomExtractCS.cso" "$(ProjectDir)assets\shaders\BloomExtractCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>

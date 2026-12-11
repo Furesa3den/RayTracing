@@ -99,12 +99,17 @@ private:
 	RayTracingPipeline m_pipeline;
 
 	// ── 出力バッファ（UAV） ───────────────────────────────────────────────────
-	ComPtr<ID3D12Resource>      m_outputBuffer;  // フル解像度カラー(R8G8B8A8_UNORM)
-	ComPtr<ID3D12Resource>		m_hitDistBuffer; // フル解像度ヒット距離(R32_FLOAT)
-	ComPtr<ID3D12Resource>		m_halfVolFogBuffer; // 半解像度ボリュームフォグ(R16G16B16A16_FLOAT)
-	
-	UINT m_halfWidth = 0;
-	UINT m_halfHeight = 0;
+	ComPtr<ID3D12Resource> m_outputBuffer;     // フル解像度カラー(R8G8B8A8_UNORM)
+	ComPtr<ID3D12Resource> m_hdrBuffer;        // Pass1 HDRカラー(R16G16B16A16_FLOAT)
+	ComPtr<ID3D12Resource> m_hitDistBuffer;    // フル解像度ヒット距離(R32_FLOAT)
+	ComPtr<ID3D12Resource> m_halfVolFogBuffer; // 半解像度ボリュームフォグ(R16G16B16A16_FLOAT)
+	ComPtr<ID3D12Resource> m_bloomBufferA;     // 1/4解像度ブルームA(R16G16B16A16_FLOAT)
+	ComPtr<ID3D12Resource> m_bloomBufferB;     // 1/4解像度ブルームB(R16G16B16A16_FLOAT)
+
+	UINT m_halfWidth   = 0;
+	UINT m_halfHeight  = 0;
+	UINT m_bloomWidth  = 0;
+	UINT m_bloomHeight = 0;
 	
 	D3D12_CPU_DESCRIPTOR_HANDLE m_outputUAVCpuHandle = {};
 	D3D12_GPU_DESCRIPTOR_HANDLE m_outputUAVGpuHandle = {};
@@ -116,14 +121,27 @@ private:
 	// ヒープ内の各スロット（番号）
 	// グローバルヒープ: UAV(0), TLAS(1) の固定2枠 + メッシュごとのテクスチャ(2～)
 	enum DxrHeapSlot : UINT {
-		SLOT_OUTPUT_UAV     = 0, // u0 (DXR / Composite CS): フル解像度カラー UAV
-		SLOT_HITDIST_UAV    = 1, // u1 (DXR Pass 1): フル解像度ヒット距離 UAV
-		SLOT_HALFVOLFOG_UAV = 2, // u2 (DXR Pass 2): 半解像度フォグ UAV
-		SLOT_TLAS_SRV       = 3, // t0 (DXR): TLAS SRV
-		SLOT_HITDIST_SRV    = 4, // t1 (DXR Pass 2) / t0 (Composite CS): ヒット距離 SRV
-		SLOT_HALFVOLFOG_SRV = 5, // t1 (Composite CS): 半解像度フォグ SRV
-		SLOT_TEX_BEGIN      = 6, // メッシュ用SRVの先頭
-		SLOT_PER_MESH       = 3, // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
+		// DXR Pass 1・2用(u0..u2 / t0..t1)
+		SLOT_HDR_UAV       = 0,  // u0 (DXR PASS 1):    HDRカラー UAV
+		SLOT_HITDIST_UAV      = 1,  // u1 (DXR Pass 1):    ヒット距離 UAV
+		SLOT_HALFVOLFOG_UAV   = 2,  // u2 (DXR Pass 2):    半解像度フォグ UAV
+		SLOT_TLAS_SRV         = 3,  // t0 (DXR):           TLAS SRV
+		SLOT_HITDIST_SRV      = 4,  // t1 (DXR Pass 2):    ヒット距離 SRV
+		
+		// ブルーム・コンポジット用UAV
+		SLOT_OUTPUT_UAV       = 5,  // u0 (Composite):     最終LDR出力 UAV
+		SLOT_BLOOM_A_UAV      = 6,  // u0 (Extract/BlurV): ブルームA UAV
+		SLOT_BLOOM_B_UAV      = 7,  // u0 (BlurH):         ブルームB UAV
+		
+		// コンポジット用SRV 4枚連続(t0..t3) + ブルーム入力兼用
+		SLOT_HDR_SRV          = 8,  // t0 (Composite / Extract): HDRカラー SRV
+		SLOT_COMP_HITDIST_SRV = 9,  // t1 (Composite):           ヒット距離 SRV
+		SLOT_HALFVOLFOG_SRV   = 10, // t2 (Composite):           半解像度フォグ SRV
+		SLOT_BLOOM_A_SRV      = 11, // t3 (Composite) / t0 (BlurH): ブルームA SRV 
+		SLOT_BLOOM_B_SRV      = 12, // t0 (BlurV):                  ブルームB SRV
+
+		SLOT_TEX_BEGIN        = 13, // メッシュ用SRVの先頭
+		SLOT_PER_MESH         = 3,  // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
 	};
 
 	bool CreateOutputBuffer();

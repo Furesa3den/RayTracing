@@ -34,12 +34,16 @@ public:
 	// Getter関数
 	ID3D12RootSignature* GetGlobalRootSignature() const;
 	ID3D12StateObject* GetStateObject() const;
+	ID3D12RootSignature* GetBloomRootSignature() const;
+	ID3D12PipelineState* GetBloomExtractPSO() const;
+	ID3D12PipelineState* GetBloomBlurPSO() const;
 	ID3D12RootSignature* GetCompositeRootSignature() const;
 	ID3D12PipelineState* GetCompositePSO() const;
 
 private:
 	bool CreateRootSignature();
 	bool CreateStateObject();
+	bool CreateBloomPipeline();
 	bool CreateCompositePipeline();
 
 	static ComPtr<ID3D12Resource> CreateUploadBuffer(UINT64 size);
@@ -50,6 +54,9 @@ private:
 	ComPtr<ID3D12RootSignature> m_localRootSignature;
 	ComPtr<ID3D12StateObject> m_rtStateObject;
 	ComPtr<ID3D12StateObjectProperties> m_rtStateObjectProps;
+	ComPtr<ID3D12RootSignature> m_bloomRootSignature;
+	ComPtr<ID3D12PipelineState> m_bloomExtractPSO;
+	ComPtr<ID3D12PipelineState> m_bloomBlurPSO;
 	ComPtr<ID3D12RootSignature> m_compositeRootSignature;
 	ComPtr<ID3D12PipelineState> m_compositePSO;
 

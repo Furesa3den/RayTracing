@@ -83,7 +83,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.7f,
+		.intensity = 0.2f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[1] = SpotLightCB{
@@ -93,7 +93,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {1.0f, 0.0f, 0.0f},
 		.outerCos = cosf(XMConvertToRadians(12.0f)),
-		.intensity = 0.7f,
+		.intensity = 0.2f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[2] = SpotLightCB{
@@ -103,7 +103,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {0.0f, 0.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(12.0f)),
-		.intensity = 0.7f,
+		.intensity = 0.2f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 
@@ -462,63 +462,39 @@ bool RayTracingScene::CreateOutputBuffer()
 {
 	auto device = g_Engine->Device();
 	auto heapProp = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
+
+	auto createTex2D = [&](DXGI_FORMAT fmt, UINT w, UINT h, ComPtr<ID3D12Resource>& outRes, const char* label) -> bool {
+		auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
+			fmt, w, h, 1, 1, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+		HRESULT hr = device->CreateCommittedResource(
+			&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+			IID_PPV_ARGS(outRes.GetAddressOf())
+		);
+		if (FAILED(hr)) {
+			DebugLog("%sの生成に失敗\n", label);
+			return false;
+		}
+		return true;
+	};
 	
-	// 1．フル解像度カラー (u0)
-	{
-		auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
-			DXGI_FORMAT_R8G8B8A8_UNORM,
-			WINDOW_WIDTH, WINDOW_HEIGHT,
-			1, 1, 1, 0,
-			D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+	m_halfWidth   = (WINDOW_WIDTH + 1) / 2;
+	m_halfHeight  = (WINDOW_HEIGHT + 1) / 2;
+	m_bloomWidth  = (WINDOW_WIDTH + 3) / 4;
+	m_bloomHeight = (WINDOW_HEIGHT + 3) / 4;
 
-		HRESULT hr = g_Engine->Device()->CreateCommittedResource(
-			&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
-			IID_PPV_ARGS(m_outputBuffer.GetAddressOf()));
-		if (FAILED(hr)) {
-			DebugLog("レイトレ出力バッファの生成に失敗\n");
-			return false;
-		}
-	}
-
-	// 2．フル解像度ヒット距離 (u1 / t1)
-	{
-		auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
-			DXGI_FORMAT_R32_FLOAT,
-			WINDOW_WIDTH, WINDOW_HEIGHT,
-			1, 1, 1, 0,
-			D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-
-		HRESULT hr = g_Engine->Device()->CreateCommittedResource(
-			&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
-			IID_PPV_ARGS(m_hitDistBuffer.GetAddressOf()));
-		if (FAILED(hr)) {
-			DebugLog("ヒット距離バッファの生成に失敗\n");
-			return false;
-		}
-	}
-
-	// 3．半解像度ボリュームフォグ (u2 / t1)
-	{
-		m_halfWidth = (WINDOW_WIDTH + 1) / 2;
-		m_halfHeight = (WINDOW_HEIGHT + 1) / 2;
-
-		auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
-			DXGI_FORMAT_R16G16B16A16_FLOAT,
-			m_halfWidth, m_halfHeight,
-			1, 1, 1, 0,
-			D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-
-		HRESULT hr = g_Engine->Device()->CreateCommittedResource(
-			&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
-			IID_PPV_ARGS(m_halfVolFogBuffer.GetAddressOf()));
-		if (FAILED(hr)) {
-			DebugLog("半解像度フォグバッファの生成に失敗\n");
-			return false;
-		}
-	}
+	if (!createTex2D(DXGI_FORMAT_R8G8B8A8_UNORM, WINDOW_WIDTH, WINDOW_HEIGHT,
+		m_outputBuffer, "LDR出力バッファ")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
+		m_hdrBuffer, "HDR出力バッファ")) return false;
+	if (!createTex2D(DXGI_FORMAT_R32_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
+		m_hitDistBuffer, "ヒット距離バッファ")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_halfWidth, m_halfHeight,
+		m_halfVolFogBuffer, "半解像度フォグバッファ")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
+		m_bloomBufferA, "ブルームバッファA")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
+		m_bloomBufferB, "ブルームバッファB")) return false;
 
 	return true;
 }
@@ -551,85 +527,47 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 		return handle;
 	};
 
-	// SLOT_OUTPUT_UAV (0): 出力バッファ UAV
-	{
+	auto registerTexUAV = [&](UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt) {
 		D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
 		uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-		uavDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-		device->CreateUnorderedAccessView(
-			m_outputBuffer.Get(),
-			nullptr,
-			&uavDesc,
-			getCpuHandle(SLOT_OUTPUT_UAV)
-		);
-	}
+		uavDesc.Format = fmt;
+		device->CreateUnorderedAccessView(res, nullptr, &uavDesc, getCpuHandle(slot));
+	};
 
-	// SLOT_HITDIST_UAV (1): ヒット距離 UAV
-	{
-		D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
-		uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-		uavDesc.Format = DXGI_FORMAT_R32_FLOAT;
-		device->CreateUnorderedAccessView(
-			m_hitDistBuffer.Get(),
-			nullptr,
-			&uavDesc,
-			getCpuHandle(SLOT_HITDIST_UAV)
-		);
-	}
+	auto registerTexSRV = [&](UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt) {
+		D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+		srvDesc.ViewDimension           = D3D12_SRV_DIMENSION_TEXTURE2D;
+		srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		srvDesc.Format                  = fmt;
+		srvDesc.Texture2D.MipLevels     = 1;
+		device->CreateShaderResourceView(res, &srvDesc, getCpuHandle(slot));
+	};
 
-	// SLOT_HALFVOLFOG_UAV (2): 半解像度フォグ UAV
+	// DXR Pass 1・2用
+	registerTexUAV(SLOT_HDR_UAV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexUAV(SLOT_HITDIST_UAV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
+	registerTexUAV(SLOT_HALFVOLFOG_UAV, m_halfVolFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	{
-		D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
-		uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-		uavDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-		device->CreateUnorderedAccessView(
-			m_halfVolFogBuffer.Get(),
-			nullptr,
-			&uavDesc,
-			getCpuHandle(SLOT_HALFVOLFOG_UAV)
-		);
-	}
-
-	// SLOT_TLAS_SRV (3): TLAS SRV
-	{
+		// TLAS SRV
 		D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
 		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE;
 		srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 		srvDesc.RaytracingAccelerationStructure.Location = m_tlas->GetGPUVirtualAddress();
-		device->CreateShaderResourceView(
-			nullptr,
-			&srvDesc,
-			getCpuHandle(SLOT_TLAS_SRV)
-		);		
+		device->CreateShaderResourceView(nullptr, &srvDesc, getCpuHandle(SLOT_TLAS_SRV));
 	}
+	registerTexSRV(SLOT_HITDIST_SRV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
 
-	// SLOT_HITDIST_SRV (4): ヒット距離 SRV
-	{
-		D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-		srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-		srvDesc.Format = DXGI_FORMAT_R32_FLOAT;
-		srvDesc.Texture2D.MipLevels = 1;
-		device->CreateShaderResourceView(
-			m_hitDistBuffer.Get(),
-			&srvDesc,
-			getCpuHandle(SLOT_HITDIST_SRV)
-		);
-	}
+	// ブルーム・コンポジット用 UAV
+	registerTexUAV(SLOT_OUTPUT_UAV, m_outputBuffer.Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+	registerTexUAV(SLOT_BLOOM_A_UAV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexUAV(SLOT_BLOOM_B_UAV, m_bloomBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 
-	// SLOT_HALFVOLFOG_SRV (5): 半解像度フォグ SRV
-	{
-		D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-		srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-		srvDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-		srvDesc.Texture2D.MipLevels = 1;
-		device->CreateShaderResourceView(
-			m_halfVolFogBuffer.Get(),
-			&srvDesc,
-			getCpuHandle(SLOT_HALFVOLFOG_SRV)
-		);
-	}
+	// コンポジット用SRV 4枚連続＋ブルーム入力用
+	registerTexSRV(SLOT_HDR_SRV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_COMP_HITDIST_SRV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
+	registerTexSRV(SLOT_HALFVOLFOG_SRV, m_halfVolFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_BLOOM_A_SRV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_BLOOM_B_SRV, m_bloomBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 
 	// メッシュごとの頂点バッファ SRV / インデックスバッファ SRV
 	// スロット配置: SLOT_TEX_BEGIN + i*SLOT_PER_MESH + {0:テクスチャ, 1:頂点, 2:インデックス}
@@ -711,14 +649,13 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	cmd->SetDescriptorHeaps(1, heaps);
 
 	// =========================================================================
-	//  Pass 1: フル解像度レイトレーシング (RayGen)
-	//          m_outputBuffer (u0) と m_hitDistBuffer (u1) へ書き込む
+	//  Pass 1: フル解像度HDRレイトレーシング (RayGen)
 	// =========================================================================
 	cmd->SetComputeRootSignature(m_pipeline.GetGlobalRootSignature());
 	cmd->SetPipelineState1(m_pipeline.GetStateObject());
 
-	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_OUTPUT_UAV));
-	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV));
+	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_HDR_UAV));  // u0..u2
+	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV)); // t0..t1
 	cmd->SetComputeRootConstantBufferView(2, m_rayTracingCB[currentIndex]->GetAddress());
 	cmd->SetComputeRootUnorderedAccessView(3, m_rayCountBuffer->GetGPUVirtualAddress());
 
@@ -764,44 +701,127 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 		m_rayCountReady[currentIndex] = true;
 	}
 
-	// ── バリア (Pass 2 → Pass 3) ───────────────────────────────────────────
-	//   - 半解像度フォグを UAV → SRV へ遷移
-	//   - 出力バッファに対する Pass 1 の書き込み完了を保証 (UAV バリア)
+	// バリア (Pass 2 → Pass 3): HDR と半解像度フォグを UAV → SRV
 	{
 		D3D12_RESOURCE_BARRIER barriers[] = {
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_hdrBuffer.Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
 			CD3DX12_RESOURCE_BARRIER::Transition(
 				m_halfVolFogBuffer.Get(),
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
-			CD3DX12_RESOURCE_BARRIER::UAV(m_outputBuffer.Get()),
 		};
 		cmd->ResourceBarrier(_countof(barriers), barriers);
 	}
 
 	// =========================================================================
-	//  Pass 3: バイラテラルアップサンプリング合成 (CompositeVolFogCS)
-	//          m_hitDistBuffer (t0) と m_halfVolFogBuffer (t1) から
-	//          m_outputBuffer (u0) へ加算合成する
+	//  Pass 3: 1/4 解像度ブルーム (抽出 → 水平ブラー → 垂直ブラー)
+	// =========================================================================
+	const UINT bloomGroupX = (m_bloomWidth + 7) / 8;
+	const UINT bloomGroupY = (m_bloomHeight + 7) / 8;
+
+	cmd->SetComputeRootSignature(m_pipeline.GetBloomRootSignature());
+
+	// 3a．高輝度抽出 + 1/4縮小(m_hdrBuffer → m_bloomBufferA)
+	{
+		const float extractParams[4] = { 1.0f, 0.5f, 0.0f, 0.0f }; // Threshold, Knee
+		cmd->SetPipelineState(m_pipeline.GetBloomExtractPSO());
+		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_BLOOM_A_UAV));
+		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_HDR_SRV));
+		cmd->SetComputeRoot32BitConstants(2, 4, extractParams, 0);
+		cmd->Dispatch(bloomGroupX, bloomGroupY, 1);
+	}
+
+	// バリア(3a → 3b): BloomA UAV → SRV
+	{
+		D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_bloomBufferA.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+		);
+		cmd->ResourceBarrier(1, &barrier);
+	}
+
+	// 3b．水平ガウシアンブラー(m_bloomBufferA → m_bloomBufferB)
+	{
+		const float blurHParams[4] = { 1.0f,0.0f, 1.5f, 0.0f }; // dirX, dirY, spread
+		cmd->SetPipelineState(m_pipeline.GetBloomBlurPSO());
+		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_BLOOM_B_UAV));
+		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_BLOOM_A_SRV));
+		cmd->SetComputeRoot32BitConstants(2, 4, blurHParams, 0);
+		cmd->Dispatch(bloomGroupX, bloomGroupY, 1);
+	}
+
+	// バリア(3b → 3c): BloomA SRV → UAV, BloomB UAV → SRV
+	{
+		D3D12_RESOURCE_BARRIER barriers[] = {
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_bloomBufferA.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_bloomBufferB.Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+		};
+		cmd->ResourceBarrier(_countof(barriers), barriers);
+	}
+
+	// 3c．垂直ガウシアンブラー(m_bloomBufferB → m_bloomBufferA)
+	{
+		const float blurVParams[4] = { 0.0f, 1.0f, 1.5f, 0.0f }; // dirX, dirY, spread
+		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_BLOOM_A_UAV));
+		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_BLOOM_B_SRV));
+		cmd->SetComputeRoot32BitConstants(2, 4, blurVParams, 0);
+		cmd->Dispatch(bloomGroupX, bloomGroupY, 1);
+	}
+
+	// バリア(3c → Pass 4): BloomA UAV → SRV
+	{
+		D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_bloomBufferA.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+		);
+		cmd->ResourceBarrier(1, &barrier);
+	}
+
+	// =========================================================================
+	//  Pass 4: バイラテラルフォグ合成 + ブルーム加算 + トーンマッピング
 	// =========================================================================
 	cmd->SetComputeRootSignature(m_pipeline.GetCompositeRootSignature());
 	cmd->SetPipelineState(m_pipeline.GetCompositePSO());
 
-	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_OUTPUT_UAV));
-	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_HITDIST_SRV));
+	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_OUTPUT_UAV)); // u0 (LDR)
+	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_HDR_SRV)); // t0..t3
 
 	const UINT groupX = (WINDOW_WIDTH + 7) / 8;
 	const UINT groupY = (WINDOW_HEIGHT + 7) / 8;
 	cmd->Dispatch(groupX, groupY, 1);
 
-	// ── 次フレーム用の状態復帰バリア（SRV → UAV） ──────────────────────────
+	// ── 次フレーム用の状態復帰バリア（全 SRV → UAV） ───────────────────────
 	{
 		D3D12_RESOURCE_BARRIER restoreBarriers[] = {
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_hdrBuffer.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 			CD3DX12_RESOURCE_BARRIER::Transition(
 				m_hitDistBuffer.Get(),
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 			CD3DX12_RESOURCE_BARRIER::Transition(
 				m_halfVolFogBuffer.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_bloomBufferA.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_bloomBufferB.Get(),
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 		};
