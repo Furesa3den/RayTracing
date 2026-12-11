@@ -80,7 +80,7 @@ bool RayTracingScene::Init()
 			m_spotLightTarget.x,
 			m_spotLightTarget.y - 800.0f,
 			m_spotLightTarget.z - 1000.0f),
-		.innerCos = cosf(XMConvertToRadians(10.0f)),
+		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(10.0f)),
 		.intensity = 0.7f,
