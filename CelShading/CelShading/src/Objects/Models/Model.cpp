@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstring>
 
 namespace fs = std::filesystem;
@@ -37,9 +38,12 @@ namespace
 		return XMLoadFloat3(&keys.back().Value);
 	}
 
-	XMVECTOR SampleQuatKeys(const std::vector<QuatKey>& keys, float time)
+	XMVECTOR SampleQuatKeys(
+		const std::vector<QuatKey>& keys,
+		float time,
+		XMVECTOR defaultValue)
 	{
-		if (keys.empty()) return XMQuaternionIdentity();
+		if (keys.empty()) return defaultValue;
 		if (keys.size() == 1 || time <= keys.front().Time) return XMLoadFloat4(&keys.front().Value);
 		if (time >= keys.back().Time) return XMLoadFloat4(&keys.back().Value);
 
@@ -195,8 +199,8 @@ namespace Objects {
 		for (const auto& node:m_skeleton.Nodes)
 		{
 			if (m_animation.Channels.count(node.Name)) ++matched;
-			DebugLog("Animation channel match: %zu / %zu nodes\n", matched, m_skeleton.Nodes.size());
 		}
+		DebugLog("Animation channel match: %zu / %zu nodes\n", matched, m_skeleton.Nodes.size());
 #endif
 		return true;
 	}
@@ -283,9 +287,16 @@ namespace Objects {
 				auto it = m_animation.Channels.find(node.Name);
 				if(it != m_animation.Channels.end()){
 					const auto& ch = it->second;
-					XMVECTOR S = SampleVectorKeys(ch.Scales, m_animTime, XMVectorSet(1.0f, 1.0f, 1.0f, 0.0f));
-					XMVECTOR R = SampleQuatKeys(ch.Rotations, m_animTime);
-					XMVECTOR T = SampleVectorKeys(ch.Positions, m_animTime, XMVectorZero());
+					XMVECTOR baseS, baseR, baseT;
+					if(!XMMatrixDecompose(&baseS, &baseR, &baseT, local)){
+						baseS = XMVectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+						baseR = XMQuaternionIdentity();
+						baseT = XMVectorZero();
+					}
+
+					XMVECTOR S = SampleVectorKeys(ch.Scales, m_animTime, baseS);
+					XMVECTOR R = SampleQuatKeys(ch.Rotations, m_animTime, baseR);
+					XMVECTOR T = SampleVectorKeys(ch.Positions, m_animTime, baseT);
 					local = XMMatrixScalingFromVector(S)
 						* XMMatrixRotationQuaternion(R)
 						* XMMatrixTranslationFromVector(T);

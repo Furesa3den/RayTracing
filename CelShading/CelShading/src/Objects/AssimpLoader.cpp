@@ -214,15 +214,18 @@ bool AssimpLoader::LoadAnimation(const std::wstring& filePath, AnimationClip& ou
 
 	// ※ 重要：モデル本体（AssimpLoader::Load）と同じ左手座標系変換フラグを必ず揃える
 	//    モデル読み込みで aiProcess_ConvertToLeftHanded を使っているならここにも付ける
-	unsigned int flags = aiProcess_ConvertToLeftHanded;
+	importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
+	unsigned int flags = 0;
 
 	std::string path = ToUTF8(filePath);
 	const aiScene* scene = importer.ReadFile(path, flags);
 
 	// ※ 注意：モーション専用 FBX（メッシュなし）は AI_SCENE_FLAGS_INCOMPLETE が立つため
 	//    フラグではなく scene != nullptr と mNumAnimations > 0 で判定する
-	if(!scene || scene->mNumAnimations == 0){
-		DebugLog("アニメーション読み込み失敗: %ls\n", filePath.c_str());
+	if (!scene || scene->mNumAnimations == 0) {
+		DebugLog("アニメーション読み込み失敗: %ls (%s)\n",
+			filePath.c_str(),
+			scene ? "mNumAnimations == 0" : importer.GetErrorString());
 		return false;
 	}
 
@@ -272,7 +275,7 @@ bool AssimpLoader::LoadAnimation(const std::wstring& filePath, AnimationClip& ou
 
 #ifdef _DEBUG
 	DebugLog("Animation loaded: %s (duration=%.2f, tps=%.2f, channels=%zu)\n",
-		outClip.Name.c_str(), outClip.Duration, outClip.TicksPerSecond, outClip.Duration.size());
+		outClip.Name.c_str(), outClip.Duration, outClip.TicksPerSecond, outClip.Channels.size());
 #endif
 	return true;
 }
