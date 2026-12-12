@@ -4,6 +4,7 @@
 #include <DirectXMath.h>
 #include <string>
 #include <vector>
+#include "Models/Animation.h"
 
 struct Mesh;
 struct Vertex;
@@ -24,6 +25,7 @@ struct ImportSettings { // インポートするときのパラメータ
 class AssimpLoader {
 public:
 	bool Load(ImportSettings setting); // モデルをロード
+	bool LoadAnimation(const std::wstring& filePath, AnimationClip& outClip);
 
 private:
 	void LoadMesh(Mesh& dst, const aiMesh* src, bool inverseU, bool inverseV, Skeleton* skeleton);

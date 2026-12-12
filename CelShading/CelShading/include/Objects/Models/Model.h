@@ -8,6 +8,7 @@
 #include <d3d12.h>
 #include <vector>
 
+#include "Animation.h"
 #include "Graphics/Material.h"
 
 namespace Objects
@@ -54,6 +55,9 @@ namespace Objects
 		// ボーン行列の計算→頂点変形→VB更新
 		void UpdateSkinning();
 
+		bool LoadAnimation(const wchar_t* filePath);
+		void UpdateAnimation(float deltaTime);
+
 		std::vector<Mesh>& GetMeshes();
 		std::vector<VertexBuffer*>& GetVertexBuffers();
 		std::vector<IndexBuffer*>& GetIndexBuffers();
@@ -80,5 +84,9 @@ namespace Objects
 		Skeleton m_skeleton;
 		std::vector<DirectX::XMFLOAT4X4> m_boneMatrices; // 計算済みのボーン行列
 		std::vector<std::vector<Vertex>> m_skinnedVertices; // 変形後頂点の作業バッファ
+		AnimationClip m_animation;
+		float m_animTime = 0.0f;
+		bool m_hasAnim = false;
+		bool m_loopAnim = true;
 	};
 }

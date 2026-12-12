@@ -7,9 +7,62 @@
 #include <filesystem>
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstring>
 
 namespace fs = std::filesystem;
+
+namespace
+{
+	XMVECTOR SampleVectorKeys(
+		const std::vector<VectorKey>& keys,
+		float time,
+		XMVECTOR defaultValue)
+	{
+		if (keys.empty()) return defaultValue;
+		if (keys.size() == 1 || time <= keys.front().Time) return XMLoadFloat3(&keys.front().Value);
+		if (time >= keys.back().Time) return XMLoadFloat3(&keys.back().Value);
+
+		for (size_t i = 0; i + 1 < keys.size(); ++i)
+		{
+			if (time < keys[i + 1].Time)
+			{
+				float dt = keys[i + 1].Time - keys[i].Time;
+				float t = (dt > 0.0f) ? (time - keys[i].Time) / dt : 0.0f;
+				return XMVectorLerp(
+					XMLoadFloat3(&keys[i].Value),
+					XMLoadFloat3(&keys[i + 1].Value),
+					t);
+			}
+		}
+		return XMLoadFloat3(&keys.back().Value);
+	}
+
+	XMVECTOR SampleQuatKeys(
+		const std::vector<QuatKey>& keys,
+		float time,
+		XMVECTOR defaultValue)
+	{
+		if (keys.empty()) return defaultValue;
+		if (keys.size() == 1 || time <= keys.front().Time) return XMLoadFloat4(&keys.front().Value);
+		if (time >= keys.back().Time) return XMLoadFloat4(&keys.back().Value);
+
+		for (size_t i = 0; i + 1 < keys.size(); ++i)
+		{
+			if (time < keys[i + 1].Time)
+			{
+				float dt = keys[i + 1].Time - keys[i].Time;
+				float t = (dt > 0.0f) ? (time - keys[i].Time) / dt : 0.0f;
+				XMVECTOR q0 = XMLoadFloat4(&keys[i].Value);
+				XMVECTOR q1 = XMLoadFloat4(&keys[i + 1].Value);
+
+				// XMQuaternionSlerpは内部で最短毛色を選択しt球面線形補完する
+				return XMQuaternionNormalize(XMQuaternionSlerp(q0, q1, t));
+			}
+		}
+		return XMLoadFloat4(&keys.back().Value);
+	}
+}
 
 namespace Objects {
 
@@ -129,6 +182,29 @@ namespace Objects {
 		}
 	}
 
+	bool Model::LoadAnimation(const wchar_t* filePath)
+	{
+		AssimpLoader loader;
+		if (!loader.LoadAnimation(filePath, m_animation))
+		{
+			return false;
+		}
+
+		m_animTime = 0.0f;
+		m_hasAnim = true;
+
+#ifdef _DEBUG
+		// モデル側と一致したチャンネル数を確認(0件ならボーン名不一致)
+		size_t matched = 0;
+		for (const auto& node:m_skeleton.Nodes)
+		{
+			if (m_animation.Channels.count(node.Name)) ++matched;
+		}
+		DebugLog("Animation channel match: %zu / %zu nodes\n", matched, m_skeleton.Nodes.size());
+#endif
+		return true;
+	}
+
 #pragma endregion
 
 #pragma region 生成処理
@@ -206,6 +282,27 @@ namespace Objects {
 			const auto& node = m_skeleton.Nodes[i];
 			XMMATRIX local = XMLoadFloat4x4(&node.LocalTransform);
 
+			// 再生中のアニメーションにこのノードのチャンネルがあれば補間行列に差し替え
+			if(m_hasAnim){
+				auto it = m_animation.Channels.find(node.Name);
+				if(it != m_animation.Channels.end()){
+					const auto& ch = it->second;
+					XMVECTOR baseS, baseR, baseT;
+					if(!XMMatrixDecompose(&baseS, &baseR, &baseT, local)){
+						baseS = XMVectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+						baseR = XMQuaternionIdentity();
+						baseT = XMVectorZero();
+					}
+
+					XMVECTOR S = SampleVectorKeys(ch.Scales, m_animTime, baseS);
+					XMVECTOR R = SampleQuatKeys(ch.Rotations, m_animTime, baseR);
+					XMVECTOR T = SampleVectorKeys(ch.Positions, m_animTime, baseT);
+					local = XMMatrixScalingFromVector(S)
+						* XMMatrixRotationQuaternion(R)
+						* XMMatrixTranslationFromVector(T);
+				}
+			}
+
 			if (node.ParentIndex >= 0) {
 				globalTransforms[i] = local * globalTransforms[node.ParentIndex];
 			}
@@ -278,6 +375,20 @@ namespace Objects {
 			// 4．GPUの頂点バッファを更新
 			m_vertexBuffers[m]->Update(dstVerts.data(), sizeof(Vertex) * dstVerts.size());
 		}
+	}
+
+	void Model::UpdateAnimation(float deltaTime){
+		if (!m_hasAnim || m_animation.Duration <= 0.0f) return;
+
+		m_animTime += deltaTime * m_animation.TicksPerSecond;
+		if(m_loopAnim){
+			m_animTime = std::fmod(m_animTime, m_animation.Duration);
+		}
+		else if (m_animTime > m_animation.Duration){
+			m_animTime = m_animation.Duration;
+		}
+
+		UpdateSkinning();
 	}
 
 #pragma endregion
