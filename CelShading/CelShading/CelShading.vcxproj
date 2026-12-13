@@ -153,10 +153,13 @@ if not exist "$(OutDir)Shaders" mkdir "$(OutDir)Shaders"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomExtractCS.cso" "$(ProjectDir)assets\shaders\BloomExtractCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"</Command>
       <Command>xcopy /Y /D "$(ProjectDir)external\assimp\bin\assimp-vc145-mtd.dll" "$(OutDir)"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"</Command>
+if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomExtractCS.cso" "$(ProjectDir)assets\shaders\BloomExtractCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"</Command>
       <Message>Copying DLLs and compiling DXR shaders...</Message>
     </PostBuildEvent>
     <Manifest>
@@ -204,7 +207,7 @@ if not exist "$(OutDir)Shaders" mkdir "$(OutDir)Shaders"
       <EntryPointName />
     </FxCompile>
     <PostBuildEvent>
-      <Command>xcopy /Y /D "$(SolutionDir)packages\assimp_native.redist.4.0.1\build\native\bin\x64\v141\Release\assimp-vc140-mt.dll" "$(OutDir)"
+      <Command>xcopy /Y /D "$(ProjectDir)external\assimp\bin\assimp-vc145-mtd.dll" "$(OutDir)"
 if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\RayGen.cso"     "$(ProjectDir)assets\shaders\RayGen.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\Miss.cso"       "$(ProjectDir)assets\shaders\Miss.hlsl"
