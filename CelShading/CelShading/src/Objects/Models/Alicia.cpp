@@ -54,29 +54,29 @@ namespace Objects::Models
 
 		constexpr MaterialParam kMatRibon = {
 			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.60f,
-			.metallic = 0.04f,
+			.roughness = 0.600f,
+			.metallic = 0.010f,
 			.specularScale = 0.02f,
-			.sheen = 0.60f,
-			.wrap = 0.25f,
+			.sheen = 0.70f,
+			.wrap = 0.40f,
 			.sheenColor = {1.0f, 1.0f, 1.0f},
-			.fabricFreq = 500.0f
+			.fabricFreq = 800.0f
 		};
 
 		constexpr MeshConfig kMeshConfig[] = {
 			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 髪
 			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 前髪
-			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatRibon}, // リボン
+			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatRibon, ShaderType::Cloth}, // リボン
 			{L"assets/models/Alicia/Texture/Alicia_hair.tga", kMatHair, ShaderType::Hair}, // 内側髪
-			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatSkin}, // 肌_全身
-			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing}, // ハーネス、パンツ
-			{L"assets/models/Alicia/Texture/Alicia_wear.tga", kMatClothing}, // 服
-			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing}, // 靴
-			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing}, // チョーカー
-			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin}, // 肌_顔
-			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin, ShaderType::Eye}, // 白目
-			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin}, // まつ毛
-			{L"assets/models/Alicia/Texture/Alicia_eye.tga", kMatEye}, // 瞳
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatSkin, ShaderType::Skin}, // 肌_全身
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing, ShaderType::Cloth}, // ハーネス、パンツ
+			{L"assets/models/Alicia/Texture/Alicia_wear.tga", kMatClothing, ShaderType::Cloth}, // 服
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatClothing, ShaderType::Cloth}, // 靴
+			{L"assets/models/Alicia/Texture/Alicia_body.tga", kMatRibon, ShaderType::Cloth}, // チョーカー
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin, ShaderType::Skin}, // 肌_顔
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatEye, ShaderType::Eye}, // 白目
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin, ShaderType::Skin}, // まつ毛
+			{L"assets/models/Alicia/Texture/Alicia_eye.tga", kMatEye, ShaderType::Eye}, // 瞳
 			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin},
 			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
 			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},

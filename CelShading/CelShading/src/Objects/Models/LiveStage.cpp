@@ -11,7 +11,7 @@ namespace Objects::Models
 			.emissive = {0.0f, 0.0f, 0.0f},
 			.roughness = 0.15f,
 			.metallic = 0.5f,
-			.specularScale = 1.0f,
+			.specularScale = 0.75f,
 			.sheen = 0.0f,
 			.wrap = 0.0f,
 			.sheenColor = {0.0f, 0.0f, 0.0f},
@@ -40,6 +40,17 @@ namespace Objects::Models
 			.fabricFreq = 0.0f
 		};
 
+		constexpr MaterialParam kMatSticker = {
+			.emissive = {0.0f, 0.0f, 0.0f},
+			.roughness = 0.15f,
+			.metallic = 0.3f,
+			.specularScale = 0.1f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = {0.0f, 0.0f, 0.0f},
+			.fabricFreq = 0.0f
+		};
+
 		constexpr MaterialParam kMatStageLight = {
 			.emissive = {0.0f, 1.0f, 1.0f},
 			.roughness = 0.15f,
@@ -58,8 +69,8 @@ namespace Objects::Models
 			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen},
 			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen},
 			{L"assets/models/LiveStage/Texture/Tex_B_StickLight.jpg", kMatStickLight},
-			{L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatScreen},
-			{L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatSticker},
+			{L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatSticker},
 			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight},
 			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight},
 		};

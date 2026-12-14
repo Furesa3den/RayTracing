@@ -40,6 +40,28 @@ namespace Objects
 		return XMMatrixPerspectiveFovRH(m_fov, m_aspect, m_nearZ, m_farZ);
 	}
 
+	void Camera::Pan(float deltaX, float deltaY){
+		// View行列の回転成分は列に格納されているため、行として取り出すには転地が必要
+		const XMMATRIX invRot = XMMatrixTranspose(View());
+		const XMVECTOR right = XMVector3Normalize(invRot.r[0]);
+		const XMVECTOR up = XMVector3Normalize(invRot.r[1]);
+
+		// 注視点との距離に比例させて移動速度を調整(近距離では細かく、遠距離では大きく動く)
+		const float panSpeed = m_distance * 0.0015f;
+
+		// 画面を掴んで動かす操作感
+		const XMVECTOR move = XMVectorAdd(
+			XMVectorScale(right, -deltaX * panSpeed),
+			XMVectorScale(up, deltaY * panSpeed));
+
+		XMVECTOR focus = XMLoadFloat3(&m_focusPos);
+		focus = XMVectorAdd(focus, move);
+		XMStoreFloat3(&m_focusPos, focus);
+
+		// 新しいm_focusPosに合わせてカメラ位置も平行移動させる
+		UpdateOrbitPosition();
+	}
+
 	void Camera::Orbit(float deltaYaw, float deltaPitch)
 	{
 		m_yaw += deltaYaw;

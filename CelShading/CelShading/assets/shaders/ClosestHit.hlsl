@@ -8,6 +8,18 @@
 #include "Lighting.hlsli"
 #include "Fog.hlsli"
 
+// ── 診断用の表示切り替え ─────────────────────────────────────────────────────
+//   0: 通常表示
+//   1: メッシュごとの色分け（メッシュの重なり・割り当ての確認）
+//   2: ray cone の LOD を白黒で表示（LOD 推定が効いているかの確認）
+//   3: 三角形ごとの色分け（同一メッシュ内で三角形どうしが競合していないかの確認）
+//   4: 表面（緑）/裏面（赤）の色分け
+// 変更したら ClosestHit.cso の再生成（ビルド）が必要
+#ifndef DEBUG_VIEW
+#define DEBUG_VIEW 0
+#endif
+
+
 // ── ジオメトリ / 反射レイ用定数 ────────────────────────────────────────────
 static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3頂点×uint32)
 static const uint MAX_REFLECTION_DEPTH = 1u; // 鏡面反射のレイの最大回帰回数
@@ -42,17 +54,6 @@ ByteAddressBuffer        g_Indices    : register(t3, space1);
 SamplerState             g_Sampler    : register(s0, space1);
 ConstantBuffer<MaterialParam> g_Material : register(b0, space1);
 
-// ── 診断用の表示切り替え ─────────────────────────────────────────────────────
-//   0: 通常表示
-//   1: メッシュごとの色分け（メッシュの重なり・割り当ての確認）
-//   2: ray cone の LOD を白黒で表示（LOD 推定が効いているかの確認）
-//   3: 三角形ごとの色分け（同一メッシュ内で三角形どうしが競合していないかの確認）
-//   4: 表面（緑）/裏面（赤）の色分け
-// 変更したら ClosestHit.cso の再生成（ビルド）が必要
-#ifndef DEBUG_VIEW
-#define DEBUG_VIEW 0
-#endif
-
 // メッシュ番号から区別しやすい色を作る（黄金比で色相をずらす）
 float3 MeshColor(uint id)
 {
@@ -67,6 +68,7 @@ struct HitSurface
 {
     float3 WorldPos;
     float3 Normal;
+    float3 GeoNormal;
     float3 WorldTangent;
     float2 UV;
     float Lod;
@@ -94,6 +96,10 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
 
     hit.UV = v0.UV * bary.x + v1.UV * bary.y + v2.UV * bary.z;
     float3 objectNormal = v0.Normal * bary.x + v1.Normal * bary.y + v2.Normal * bary.z;
+    
+    
+    // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
+    hit.Normal = normalize(mul(objectNormal, (float3x3) WorldToObject3x4()));
 
     if (isPrimary)
     {
@@ -139,6 +145,8 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
                 
         float3 objectTangent = v0.Tangent * bary.x + v1.Tangent * bary.y + v2.Tangent * bary.z;
         hit.WorldTangent = mul((float3x3) ObjectToWorld3x4(), objectTangent);
+                
+        hit.GeoNormal = (dot(geoNormal, hit.Normal) < 0.0f) ? -geoNormal : geoNormal;
     
     }
     else
@@ -146,10 +154,8 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
         // 反射レイは粗めの固定ミップで高速サンプリング
         hit.Lod = 2.0f;
         hit.WorldTangent = 0.0f.xxx;
+        hit.GeoNormal = hit.Normal;
     }
-
-    // オブジェクト空間の法線 → ワールド空間（逆転置行列 = WorldToObject を右から掛ける）
-    hit.Normal = normalize(mul(objectNormal, (float3x3) WorldToObject3x4()));
     
     // ray cone で推定した LOD を指定してサンプリングする
     float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, hit.UV, hit.Lod);
@@ -165,12 +171,6 @@ void ClosestHit(inout RayPayload payload,
     bool isPrimary = payload.Depth == 0u;
     HitSurface hit = FetchHitSurface(attr, isPrimary);
     
-    if (isPrimary)
-    {
-        // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
-        ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
-    }
-   
     // 反射レイ(2次レイ)は軽量シェーディングで即リターン
     // シャドウレイは撃たない
     if (payload.Depth > 0u)
@@ -211,15 +211,15 @@ void ClosestHit(inout RayPayload payload,
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
+    surface.GeoNormal = hit.GeoNormal;
     surface.WorldTangent = hit.WorldTangent;
     surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
     
-    // １．環境光の計算(うっすらSheenを加える)
-    float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
-	float3 finalColor = (surface.Albedo + ambSheen) * g_AmbientColor + surface.Material.emissive;
+    // １．環境光の計算
+	float3 finalColor = surface.Albedo * g_AmbientColor + surface.Material.emissive;
 
     // ２．各ライトの寄与を加算
     finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
@@ -230,13 +230,13 @@ void ClosestHit(inout RayPayload payload,
     }
     
     // ３．鏡面反射レイ
-    if (payload.Depth < MAX_REFLECTION_DEPTH && g_Material.roughness < REFLECT_ROUGHNESS_MAX)
+    if (payload.Depth < MAX_REFLECTION_DEPTH && surface.Material.roughness < REFLECT_ROUGHNESS_MAX)
     {
-        float smoothness = saturate(1.0f - g_Material.roughness);
-        float reflectStrength = smoothness * smoothness * g_Material.specularScale;
+        float smoothness = saturate(1.0f - surface.Material.roughness);
+        float reflectStrength = smoothness * smoothness * surface.Material.specularScale;
         
         // フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
-        float3 F0 = lerp(DIELECTRIC_F0, surface.Albedo, g_Material.metallic);
+        float3 F0 = lerp(DIELECTRIC_F0, surface.Albedo, surface.Material.metallic);
         float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
         float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, FRESNEL_POWER);
         
@@ -278,6 +278,52 @@ void ClosestHit(inout RayPayload payload,
     payload.HitDistance = RayTCurrent();
 }
 
+[shader("closesthit")]
+void ClosestHit_Skin(inout RayPayload payload,
+                in BuiltInTriangleIntersectionAttributes attr)
+{
+    bool isPrimary = payload.Depth == 0u;
+    HitSurface hit = FetchHitSurface(attr, isPrimary);
+    
+    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
+    // シャドウレイは撃たない
+    if (!isPrimary)
+    {
+        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        // ※ 影無しの簡易拡散だけ足す関数を用意すると映り込みの明るさも維持できる
+        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
+        payload.Color = float4(reflColor, 1.0f);
+        payload.HitDistance = RayTCurrent();
+        return;
+    }
+    
+    // ── ライティング計算 ───────────────────────────────────────────────
+    SurfaceInfo surface;
+    surface.WorldPos = hit.WorldPos;
+    surface.Normal = hit.Normal;
+    surface.GeoNormal = hit.GeoNormal;
+    surface.WorldTangent = hit.WorldTangent;
+    surface.UV = hit.UV;
+    surface.ViewDir = -WorldRayDirection();
+    surface.Albedo = hit.Albedo;
+    surface.Material = g_Material;
+    
+    // １．環境光の計算
+    float3 finalColor = surface.Albedo * g_AmbientColor + surface.Material.emissive;
+
+    // ２．各ライトの寄与を加算
+    finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
+    [unroll]
+    for (uint i = 0; i < SPOT_LIGHT_COUNT; i++)
+    {
+        finalColor += EvaluateSpotLight_Skin(surface, g_spotLight[i], g_Scene);
+    }
+    
+    finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
+    
+    payload.Color = float4(finalColor, 1.0f);
+    payload.HitDistance = RayTCurrent();
+}
 
 [shader("closesthit")]
 void ClosestHit_Hair(inout RayPayload payload,
@@ -308,6 +354,7 @@ void ClosestHit_Hair(inout RayPayload payload,
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
+    surface.GeoNormal = hit.GeoNormal;
     surface.WorldTangent = hit.WorldTangent;
     surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
@@ -351,18 +398,94 @@ void ClosestHit_Eye(inout RayPayload payload,
     SurfaceInfo surface;
     surface.WorldPos = hit.WorldPos;
     surface.Normal = hit.Normal;
+    surface.GeoNormal = hit.GeoNormal;
     surface.WorldTangent = hit.WorldTangent;
     surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
     surface.Material = g_Material;
-
-    // 例：目専用ライティング
-    float3 finalColor = surface.Albedo * g_AmbientColor;
+    
+    // モデルの傾きに追従する上方向ベクトルから上まぶたグラデーション影を計算
+    float3 upDir = normalize(mul((float3x3) ObjectToWorld3x4(), float3(0.0f, 1.0f, 0.0f)));
+    float lidMask = 0.0f;
+    float3 lidTint = ComputeEyeLidShadow(surface.Normal, upDir, lidMask);
+    
+    // 環境光にも上まぶたの影を適応    
+    float3 finalColor = surface.Albedo * g_AmbientColor * lidTint;
+    
+    // 平行光源
+    if (g_DirLight.Intensity > 0.0f)
+    {
+        float dirLuma = dot(g_DirLight.Color, float3(0.2126f, 0.7152f, 0.0722f));
+        float3 dirColor = lerp(dirLuma.xxx, g_DirLight.Color, EYE_LIGHT_COLOR_BLEND);
+        float dirWrap = ComputeWrapDiffuse(dot(surface.Normal, -g_DirLight.Direction), EYE_DIFFUSE_WRAP);
+        finalColor += surface.Albedo * dirColor * lidTint
+                   * (g_DirLight.Intensity * dirWrap * EYE_LIGHT_SCALE);
+    }
+    
     [unroll]
     for (uint i = 0; i < SPOT_LIGHT_COUNT; i++)
     {
-        finalColor += EvaluateSpotLight(surface, g_spotLight[i], g_Scene);
+        finalColor += EvaluateSpotLight_Eye(surface, g_spotLight[i], lidTint, lidMask);
+    }
+    
+    finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);
+    
+    payload.Color = float4(finalColor, 1.0f);
+    payload.HitDistance = RayTCurrent();
+}
+
+
+
+[shader("closesthit")]
+void ClosestHit_Cloth(inout RayPayload payload,
+                in BuiltInTriangleIntersectionAttributes attr)
+{
+    bool isPrimary = payload.Depth == 0u;
+    HitSurface hit = FetchHitSurface(attr, isPrimary);
+    
+    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
+    // シャドウレイは撃たない
+    if (!isPrimary)
+    {
+        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        // ※ 影無しの簡易拡散だけ足す関数を用意すると映り込みの明るさも維持できる
+        reflColor = ApplyFog(reflColor, RayTCurrent(), hit.WorldPos);
+        payload.Color = float4(reflColor, 1.0f);
+        payload.HitDistance = RayTCurrent();
+        return;
+    }
+    
+    if (HitKind() == HIT_KIND_TRIANGLE_BACK_FACE)
+    {
+        hit.Normal = -hit.Normal;
+        hit.GeoNormal = -hit.GeoNormal;
+    }
+    
+    // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
+    ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
+   
+    // ── ライティング計算 ───────────────────────────────────────────────
+    SurfaceInfo surface;
+    surface.WorldPos = hit.WorldPos;
+    surface.Normal = hit.Normal;
+    surface.GeoNormal = hit.GeoNormal;
+    surface.WorldTangent = hit.WorldTangent;
+    surface.UV = hit.UV;
+    surface.ViewDir = -WorldRayDirection();
+    surface.Albedo = hit.Albedo;
+    surface.Material = g_Material;
+    
+    // １．環境光の計算(うっすらSheenを加える)
+    float3 ambSheen = EvaluateAmbientSheen(surface.Normal, surface.ViewDir, surface.Material);
+    float3 finalColor = (surface.Albedo + ambSheen) * g_AmbientColor + surface.Material.emissive;
+
+    // ２．各ライトの寄与を加算
+    finalColor += EvaluateDirectionalLight(surface, g_DirLight, g_Scene);
+    [unroll]
+    for (uint i = 0; i < SPOT_LIGHT_COUNT; i++)
+    {
+        finalColor += EvaluateSpotLight_Cloth(surface, g_spotLight[i], g_Scene);
     }
     
     finalColor = ApplyFog(finalColor, RayTCurrent(), hit.WorldPos);

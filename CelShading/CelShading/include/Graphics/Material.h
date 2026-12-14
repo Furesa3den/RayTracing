@@ -6,8 +6,10 @@
 enum class ShaderType : uint32_t
 {
 	Default = 0, // デフォルト
-	Hair, // 髪の毛
+	Skin, // 肌専用
+	Hair, // 髪専用
 	Eye, // 目専用
+	Cloth, // 服専用
 	Count
 };
 

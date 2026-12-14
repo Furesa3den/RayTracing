@@ -45,7 +45,7 @@ bool RayTracingScene::Init()
 	m_totalMeshes = 0;
 
 	m_models[0] = new Objects::Models::Alicia();
-	m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
+	//m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
 	m_meshBase[0] = m_totalMeshes;
 	m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
 
@@ -75,11 +75,11 @@ bool RayTracingScene::Init()
 	};
 	m_spotLightTarget = XMFLOAT3(0.0f, 100.0f, 0.0f);
 	m_spotLightCB[0] = SpotLightCB{
-		.position = {0.0f, 800.0f, 1000.0f},
+		.position = {0.0f, 450.0f, 1000.0f},
 		.range = 10000.0f,
 		.direction = NormalizeFloat3(
 			m_spotLightTarget.x,
-			m_spotLightTarget.y - 800.0f,
+			m_spotLightTarget.y - 450.0f,
 			m_spotLightTarget.z - 1000.0f),
 		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
@@ -88,6 +88,26 @@ bool RayTracingScene::Init()
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[1] = SpotLightCB{
+		.position = {-750.0f, 450.0f, 1000.0f},
+		.range = 10000.0f,
+		.direction = NormalizeFloat3(600.0f, -400.0f, -1000.0f),
+		.innerCos = cosf(XMConvertToRadians(8.5f)),
+		.color = {1.0f, 1.0f, 1.0f},
+		.outerCos = cosf(XMConvertToRadians(10.0f)),
+		.intensity = 0.2f,
+		.padding = {1.0f, 1.0f, 1.0f}
+	};
+	m_spotLightCB[2] = SpotLightCB{
+		.position = {750.0f, 450.0f, 1000.0f},
+		.range = 10000.0f,
+		.direction = NormalizeFloat3(-600.0f, -400.0f, -1000.0f),
+		.innerCos = cosf(XMConvertToRadians(8.5f)),
+		.color = {1.0f, 1.0f, 1.0f},
+		.outerCos = cosf(XMConvertToRadians(10.0f)),
+		.intensity = 0.2f,
+		.padding = {1.0f, 1.0f, 1.0f}
+	};
+	m_spotLightCB[3] = SpotLightCB{
 		.position = {1000.0f, 500.0f, 30.0f},
 		.range = 7500.0f,
 		.direction = NormalizeFloat3(-1000.0f, -550.0f, -50.0f),
@@ -97,7 +117,7 @@ bool RayTracingScene::Init()
 		.intensity = 0.2f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
-	m_spotLightCB[2] = SpotLightCB{
+	m_spotLightCB[4] = SpotLightCB{
 		.position = {-1000.0f, 500.0f, 30.0f},
 		.range = 7500.0f,
 		.direction = NormalizeFloat3(1000.0f, -550.0f, -50.0f),
@@ -221,7 +241,11 @@ void RayTracingScene::Update()
 	}
 
 	if(input.IsMouseDown(MouseButton::Middle)){
+		MousePos delta = input.GetMouseDelta();
 
+		if(delta.x != 0 || delta.y != 0){
+			m_camera->Pan(static_cast<float>(delta.x), static_cast<float>(delta.y));
+		}
 	}
 
 	bool aimMoved = false;
@@ -243,7 +267,7 @@ void RayTracingScene::Update()
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
 	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
 	cb->DirLight = m_dirLightCB;
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < kSpotLightCount; i++)
 	{
 		cb->SpotLight[i] = m_spotLightCB[i];
 	}
@@ -378,6 +402,9 @@ void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){
 	const UINT meshCount = static_cast<UINT>(m_models[0]->GetMeshes().size());
 	if (meshCount == 0) return;
 
+	std::vector<D3D12_RESOURCE_BARRIER> barriers;
+	barriers.reserve(meshCount);
+
 	// 1．全メッシュのBLAS更新コマンドを連続投入してGPU内で並列実行させる
 	for(UINT i = 0; i<meshCount; ++i){
 		const UINT g = m_meshBase[0] + i;
@@ -386,12 +413,12 @@ void RayTracingScene::UpdateBLAS(ID3D12GraphicsCommandList4* cmd){
 		desc.SourceAccelerationStructureData = m_blas[g]->GetGPUVirtualAddress();
 
 		cmd->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
+		barriers.push_back(CD3DX12_RESOURCE_BARRIER::UAV(m_blas[g].Get()));
 	}
 
 	// 2．ループ外でUAVバリアを1回にまとめる
 	// TLAS更新前に全BLASの完了を保障
-	D3D12_RESOURCE_BARRIER uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(nullptr);
-	cmd->ResourceBarrier(1, &uavBarrier);
+	cmd->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
 }
 
 bool RayTracingScene::BuildTLAS()
@@ -417,9 +444,7 @@ bool RayTracingScene::BuildTLAS()
 
 	D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS tlasInputs = {};
 	tlasInputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
-	tlasInputs.Flags = 
-		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE
-		| D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+	tlasInputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD;
 	tlasInputs.NumDescs = m_totalMeshes;
 	tlasInputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
 	tlasInputs.InstanceDescs = m_instanceDescBuffer[0]->GetGPUVirtualAddress();
@@ -460,10 +485,8 @@ void RayTracingScene::UpdateTLAS(ID3D12GraphicsCommandList4* cmd, UINT currentIn
 	m_models[0]->CreateTLAS(m_mappedInstanceDescs[currentIndex], m_meshBase[0], m_blas);
 
 	auto updateDesc = m_tlasBuildDesc;
-	updateDesc.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
 	updateDesc.Inputs.InstanceDescs = m_instanceDescBuffer[currentIndex]->GetGPUVirtualAddress();
-	updateDesc.SourceAccelerationStructureData = m_tlas->GetGPUVirtualAddress();
-
+	
 	// 2．TLASを再構築
 	cmd->BuildRaytracingAccelerationStructure(&updateDesc, 0, nullptr);
 

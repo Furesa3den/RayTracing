@@ -5,25 +5,53 @@
 #include "Hair.hlsli"
 
 // ── ライティング用定数 ─────────────────────────────────────────────────────
-static const float SHADOW_NORMAL_BIAS = 0.001f; // シャドウアクネ防止の法線方向オフセット
-static const float SPEC_SHININESS_MIN = 4.0f; // 最も粗い面の光沢指数
-static const float SPEC_SHININES_MAX  = 128.0f; // 最も滑らかな面の光沢指数
-static const float BLINN_NORM_FACTOR  = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
-static const float LIGHT_MIN_ATTEN    = 0.005f; // これ未満の減衰率ではシャドウレイとシェーディングを省略
+static const float SHADOW_NORMAL_BIAS    = 0.050f; // シャドウアクネ防止の法線方向オフセット
+static const float SPEC_SHININESS_MIN    = 4.0f; // 最も粗い面の光沢指数
+static const float SPEC_SHININES_MAX     = 128.0f; // 最も滑らかな面の光沢指数
+static const float BLINN_NORM_FACTOR     = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
+static const float LIGHT_MIN_ATTEN       = 0.005f; // これ未満の減衰率ではシャドウレイとシェーディングを省略
+
+// ── 目ライティング用定数 ─────────────────────────────────────────────────────
+static const float EYE_LIGHT_COLOR_BLEND = 0.15f; // ライトカラーのブレンド率
+static const float EYE_DIFFUSE_WRAP      = 0.50f; // 顔の向きによる減衰の柔らかさ
+static const float EYE_LIGHT_SCALE       = 0.75f; // 周囲の歯だと馴染ませるための明るさ倍率
+// 上まぶたのグラデーション影
+static const float EYE_LID_SHADOW_START  = 0.05f; // 影が始まる上向き度合い
+static const float EYE_LID_SHADOW_END    = 0.55f; // 影が最も濃くなる上向き度合い
+static const float3 EYE_LID_SHADOW_TINT  = float3(0.5175f, 0.5520f, 0.7130f); // 最暗部の乗算色
+// スポットライト連動キャッチライト
+static const float EYE_CATCHLIGHT_EXPONENT  = 140.0f; // 光点の鋭さ(大きいほど小さく丸い点になる)
+static const float EYE_CATCHLIGHT_EDGE_MIN  = 0.35f; // セル調エッジの開始しきい値
+static const float EYE_CATCHLIGHT_EDGE_MAX  = 0.65f; // セル調エッジの終了しきい値
+static const float EYE_CATCHLIGHT_STRENGTH  = 0.70f; // キャッチライトの強さ
+static const float EYE_CATCHLIGHT_COLOR_MIX = 0.25f; // ライト色を混ぜる割合(0.0: 純白)
+static const float EYE_CATCHLIGHT_LID_ATTEN = 0.50f; // 上まぶたの影領域でキャッチライトを抑える最低割合
+static const float EYE_CATCHLIGHT_MAX_LUM   = 0.90f; // ブルーム暴走を防ぐキャッチライト輝度上限
 
 // シェーディングに必要なヒット地点の表面情報
 struct SurfaceInfo
 {
-    float3 WorldPos;    // ヒットしたワールド座標(スポットライトやシャドウレイで使用)
-    float3 Normal;      // ワールド法線(正規化済み)
+    float3 WorldPos;     // ヒットしたワールド座標(スポットライトやシャドウレイで使用)
+    float3 Normal;       // ワールド法線(正規化済み)
+    float3 GeoNormal;    // 三角形の幾何法線(シャドウオフセット用)
     float3 WorldTangent; // 髪の毛流れ方向用
-    float2 UV; // 毛束のギザ付きノイズ用
-    float3 ViewDir;     // カメラへ向かう視線ベクトル(鏡面反射用)
-    float3 Albedo;      // テクスチャから取得したベースカラー
+    float2 UV;           // 毛束のギザ付きノイズ用
+    float3 ViewDir;      // カメラへ向かう視線ベクトル(鏡面反射用)
+    float3 Albedo;       // テクスチャから取得したベースカラー
     MaterialParam Material;    // マテリアルデータ
 };
 
+// スポットライトの情報
+struct SpotLightSample
+{
+    float3 L; // 表面からライトへ向かう正規化ベクトル
+    float Distance; // ライトまでの距離(シャドウレイのTMax用)
+    float Atten; // 距離減衰 x 角度減衰
+};
+
+//――――――――――――――――――――――――――――――――――
 // 共通のシャドウレイ発射関数
+//――――――――――――――――――――――――――――――――――
 bool TraceShadowRay(
 	RaytracingAccelerationStructure scene,
 	float3 origin,
@@ -31,10 +59,12 @@ bool TraceShadowRay(
 	float3 direction,
 	float maxDistance)
 {
-
+    float NdotL = saturate(dot(normal, direction));
+    float bias = lerp(SHADOW_NORMAL_BIAS * 2.5f, SHADOW_NORMAL_BIAS, NdotL);
+    
     RayDesc shadowRay;
     // 自己交差(シャドウアクネ)を防ぐため法線方向にわずかにずらす
-    shadowRay.Origin = origin + normal * SHADOW_NORMAL_BIAS;
+    shadowRay.Origin = origin + normal * bias;
     shadowRay.Direction = direction;
     shadowRay.TMin = RAY_TMIN;
     shadowRay.TMax = maxDistance;
@@ -60,7 +90,19 @@ bool TraceShadowRay(
     return payload.isShadowed;
 }
 
-// 平行光源(ランバート拡散＋アンビエント)の計算
+//――――――――――――――――――――――――――――――――――
+// 柔らかい拡散カーブ
+// rawNdotL == 0で確実に0にする
+//――――――――――――――――――――――――――――――――――
+float ComputeSoftDiffuse(float rawNdotL, float softness)
+{
+    float n = saturate(rawNdotL);
+    return (softness > 0.0f) ? (n * (1.0f + softness) / (n + softness)) : n;
+}
+
+//――――――――――――――――――――――――――――――――――
+// アンビエントライト(平行光源)の計算
+//――――――――――――――――――――――――――――――――――
 float3 EvaluateDirectionalLight(
 	SurfaceInfo surface,
 	DirectionalLight light,
@@ -80,129 +122,148 @@ float3 EvaluateDirectionalLight(
     return surface.Albedo * light.Color * light.Intensity * NdotL;
 }
 
-// スポットライトの計算
+//――――――――――――――――――――――――――――――――――
+// スポットライトの情報確認
+//――――――――――――――――――――――――――――――――――
+bool TrySampleSpotLight(float3 worldPos, SpotLight light, out SpotLightSample sample)
+{
+    sample = (SpotLightSample) 0;
+    
+    if (light.Intensity <= 0.0f) return false;
+    
+    float3 toLight = light.Position - worldPos;
+    float distSq = dot(toLight, toLight);
+    if (distSq > light.Range * light.Range || distSq < EPSILON) return false;
+    
+    float distance = sqrt(distSq);
+    float3 L = toLight / distance;
+    
+    float theta = dot(-L, light.Direction);
+    if (theta < light.OuterCos) return false;
+    
+    float distAtten = saturate(1.0f - (distance / light.Range));
+    distAtten *= distAtten;
+    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+    
+    float atten = distAtten * spotAtten;
+    if (atten < LIGHT_MIN_ATTEN) return false;
+    
+    sample.L = L;
+    sample.Distance = distance;
+    sample.Atten = atten;
+    
+    return true;
+}
+
+//――――――――――――――――――――――――――――――――――
+// 汎用スポットライトの計算
+//――――――――――――――――――――――――――――――――――
 float3 EvaluateSpotLight(
 	SurfaceInfo surface,
 	SpotLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) return 0.0f.xxx;
-
-    float3 toLight = light.Position - surface.WorldPos;
-    float distSq = dot(toLight, toLight);
+    SpotLightSample s;
+    if (!TrySampleSpotLight(surface.WorldPos, light, s)) return 0.0f.xxx;
     
-    // 距離外なら早期リターン
-    if (distSq > light.Range * light.Range || distSq < EPSILON) return 0.0f.xxx;
-    
-    float distance = sqrt(distSq);
-    float3 L = toLight / distance;
-    
-    float theta = dot(-L, light.Direction);
-    // 照射角外なら早期リターン
-    if (theta < light.OuterCos) return 0.0f.xxx;
-    
-    // (rawNdotLが-wrapより大きい範囲まで光を回り込ませる)
-    float rawNdotL = dot(surface.Normal, L);
-    float wrap = surface.Material.wrap;
-    if (rawNdotL + wrap <= 0.0f) return 0.0f.xxx;
+    // (大きい範囲まで光を回り込ませる)
+    float rawNdotL = dot(surface.Normal, s.L);
+    if (rawNdotL <= 0.0f) return 0.0f.xxx;
         
-    // 距離減衰
-    float distAtten = saturate(1.0f - (distance / light.Range));
-    distAtten *= distAtten;
-    
-    // 角度減衰
-    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
-    
-    float atten = distAtten * spotAtten;
-    if (atten < LIGHT_MIN_ATTEN) return 0.0f.xxx;
-    
     // 2．シャドウ判定
     // 全ての条件を通過した場合のみシャドウレイを発射
     // ライトより億の物体に遮られないよう、Tmaxにはライトまでの距離を指定する
-    if (rawNdotL > 0.0f
-    	&& TraceShadowRay(scene, surface.WorldPos, surface.Normal, L, distance))
-    {
+    if (TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance))
         return 0.0f.xxx;
-    }
     
     // 3．Wrap Diffuse + Oren-Nayar
     // 陰影の境界を柔らかくする，輪郭で発散しない
-    float NdotL = max(rawNdotL, 0.0f);
-    float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
-    float diffuseTerm = ComputeOrenNayarDiffuse(surface.Normal, L, surface.ViewDir, surface.Material.roughness, wrap);
+    float diffuseTerm = ComputeOrenNayarDiffuse(surface.Normal, s.L, surface.ViewDir, surface.Material.roughness, 0.0f);
     float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * diffuseTerm;
 
     // 4．鏡面ハイライト(Blinn-Phong)
     float3 specular = 0.0f.xxx;
-    if (NdotL > 0.0f && surface.Material.specularScale > 0.0f)
+    if (surface.Material.specularScale > 0.0f)
     {
-        float3 H = normalize(L + surface.ViewDir);
+        float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
         float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
         float3 specColor = lerp(1.0f.xxx, surface.Albedo, surface.Material.metallic);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
-        specular = specColor * pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * NdotL;
+        specular = specColor * pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL;
     }
     
-    // 5．Sheen(輪郭・しわの起毛光沢：浅い角度ほど強く光る)
-    float3 sheen = EvaluateFabricSheen(
-		surface.Normal, surface.ViewDir, surface.Albedo, wrappedNdotL, surface.Material);
-    
-    return (diffuse + specular + sheen) * light.Color * (light.Intensity * atten);
+    return (diffuse + specular) * light.Color * (light.Intensity * s.Atten);
 }
 
-
-// スポットライトの計算
-float3 EvaluateSpotLight_Hair(
+//――――――――――――――――――――――――――――――――――
+// 肌専用スポットライトの計算
+//――――――――――――――――――――――――――――――――――
+float3 EvaluateSpotLight_Skin(
 	SurfaceInfo surface,
 	SpotLight light,
 	RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) return 0.0f.xxx;
+    SpotLightSample s;
+    if (!TrySampleSpotLight(surface.WorldPos, light, s))
+        return 0.0f.xxx;
     
-    float3 toLight = light.Position - surface.WorldPos;
-    float distSq = dot(toLight, toLight);
+    float rawNdotL = dot(surface.Normal, s.L);
+    if (rawNdotL <= 0.0f) return 0.0f.xxx;
     
-    // 距離外なら早期リターン
-    if (distSq > light.Range * light.Range || distSq < EPSILON) return 0.0f.xxx;
+    // 幾何法線を使ってシャドウレイを発射
+    bool shadowed = TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance);
     
-    float distance = sqrt(distSq);
-    float3 L = toLight / distance;
+    // 肌は陰になった箇所もわずかに散乱光を残す
+    float shadowFactor = shadowed ? 0.15f : 1.0f;
     
-    float theta = dot(-L, light.Direction);
-    // 照射角外なら早期リターン
-    if (theta < light.OuterCos) return 0.0f.xxx;
+    // Wrap Diffuse + Oren-Nayar(布のマットな質感・陰影の柔らかさ)
+    float diffuseTerm = ComputeSoftDiffuse(rawNdotL, surface.Material.wrap);
+    float3 diffuse = surface.Albedo * diffuseTerm;
+    
+    // 控え目な鏡面ハイライト(サテン・合皮・折り目の光沢用)
+    float3 specular = 0.0f.xxx;
+    if (!shadowed && surface.Material.specularScale > 0.0f)
+    {
+        float3 H = normalize(s.L + surface.ViewDir);
+        float NdotH = max(dot(surface.Normal, H), 0.0f);
+        float smoothness = 1.0f - surface.Material.roughness;
+        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
+        specular = (pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
+    }
+    
+    return (diffuse + shadowFactor + specular) * light.Color * (light.Intensity * s.Atten);
+}
+
+//――――――――――――――――――――――――――――――――――
+// 髪専用スポットライトの計算
+//――――――――――――――――――――――――――――――――――
+float3 EvaluateSpotLight_Hair(
+	SurfaceInfo surface,
+	SpotLight light,
+	RaytracingAccelerationStructure scene)
+{    
+    SpotLightSample s;
+    if (!TrySampleSpotLight(surface.WorldPos, light, s))
+        return 0.0f.xxx;
     
     // 1．Wrapを考慮した裏面判定
     // (rawNdotLが-wrapより大きい範囲まで光を回り込ませる)
-    float rawNdotL = dot(surface.Normal, L);
-    float wrap = surface.Material.wrap;
-    if (rawNdotL + wrap <= 0.0f) return 0.0f.xxx;
+    float rawNdotL = dot(surface.Normal, s.L);
+    if (rawNdotL <= 0.0f) return 0.0f.xxx;
         
-    // 距離減衰
-    float distAtten = saturate(1.0f - (distance / light.Range));
-    distAtten *= distAtten;
-
-    // 角度減衰
-    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
-    float atten = distAtten * spotAtten;
-    if (atten < LIGHT_MIN_ATTEN) return 0.0f.xxx;
-    
     // 2．シャドウ判定
     // 全ての条件を通過した場合のみシャドウレイを発射
     // ライトより億の物体に遮られないよう、Tmaxにはライトまでの距離を指定する
-    if (rawNdotL > 0.0f
-    	&& TraceShadowRay(scene, surface.WorldPos, surface.Normal, L, distance))
-    {
+    if (TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance))
         return 0.0f.xxx;
-    }
 
     // 3．Wrap Diffuse + Oren-Nayar
     // 陰影の境界を柔らかくする，輪郭で発散しない
-    float NdotL = max(rawNdotL, 0.0f);
-    float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
-    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * wrappedNdotL;
+    float softNdotL = ComputeSoftDiffuse(rawNdotL, surface.Material.wrap);
+    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * softNdotL;
     
     // 4．鏡面ハイライト(Blinn-Phong)
     float3 specular = EvaluateHairSpecular(
@@ -210,19 +271,117 @@ float3 EvaluateSpotLight_Hair(
         surface.WorldTangent,
         surface.UV,
         surface.ViewDir,
-        L,
+        s.L,
         surface.Albedo,
         rawNdotL,
         surface.Material.specularScale);
     
     // 5．髪専用の輪郭光(透け感)
     float3 rim = EvaluateHairRim(
-        surface.Normal, surface.ViewDir, L, surface.Albedo, wrappedNdotL, surface.Material);
+        surface.Normal, surface.ViewDir, s.L, surface.Albedo, softNdotL, surface.Material);
     
     // 拡散反射がすでに明るい部分ではハイライトを控えめにして白飛びを防ぐ
     float3 specHeadroom = 1.0f - saturate(diffuse) * HAIR_SPEC_DIFFUSE_SUPPRESS;
         
-    return (diffuse + specular * specHeadroom + rim) * light.Color * (light.Intensity * atten);
+    return (diffuse + specular * specHeadroom + rim) * light.Color * (light.Intensity * s.Atten);
+}
+
+// 上まぶた方向の柔らかいグラデーション影(乗算用ティントと影係数0..1を返す)
+float3 ComputeEyeLidShadow(float3 normal, float3 upDir, out float outLidMask)
+{
+    // 法線が上を向くほど(目の上部ほど)値が大きくなる
+    float upDot = -dot(normal, upDir);
+    outLidMask = smoothstep(EYE_LID_SHADOW_START, EYE_LID_SHADOW_END, upDot);
+    
+    // 影が濃い部分ほど EYE_LID_SHADOW_TINT へ滑らかに寄せる
+    return lerp(1.0f.xxx, EYE_LID_SHADOW_TINT, outLidMask);
+
+}
+
+//――――――――――――――――――――――――――――――――――
+// 目専用スポットライトの計算
+//――――――――――――――――――――――――――――――――――
+float3 EvaluateSpotLight_Eye(
+	SurfaceInfo surface,
+	SpotLight light,
+    float3 lidTint,
+    float lidMask)
+{
+    SpotLightSample s;
+    if (!TrySampleSpotLight(surface.WorldPos, light, s))
+        return 0.0f.xxx;
+    
+    float lightLuma = dot(light.Color, float3(0.2126f, 0.7152f, 0.0722f));
+    float3 eyeLightColor = lerp(lightLuma.xxx, light.Color, EYE_LIGHT_COLOR_BLEND);
+    
+    float rawNdotL = dot(surface.Normal, s.L);
+    float wrapNdotL = ComputeWrapDiffuse(rawNdotL, EYE_DIFFUSE_WRAP);
+    float3 diffuse = surface.Albedo * eyeLightColor * lidTint
+                   * (light.Intensity * s.Atten * wrapNdotL * EYE_LIGHT_SCALE);
+    
+    // スポットライト連動キャッチライト
+    float3 catchlight = 0.0f.xxx;
+    if (rawNdotL > 0.0f)
+    {
+        float3 H = normalize(s.L + surface.ViewDir);
+        float NdotH = max(dot(surface.Normal, H), 0.0f);
+        
+        float spec = pow(max(NdotH, POW_MIN_EPSILON), EYE_CATCHLIGHT_EXPONENT);
+        spec = smoothstep(EYE_CATCHLIGHT_EDGE_MIN, EYE_CATCHLIGHT_EDGE_MAX, spec);
+        
+        // 上まぶたの奥では少しだけ弱めつつ、瞳の上でもキラッと残す
+        float lidKeep = lerp(1.0f, EYE_CATCHLIGHT_LID_ATTEN, lidMask);
+        
+        // 複数ライトが重なっても白飛び・過剰ブルームしないよう強度を制御
+        float catchWeight = min(light.Intensity * s.Atten * EYE_CATCHLIGHT_STRENGTH * lidKeep, EYE_CATCHLIGHT_MAX_LUM);
+        float3 catchColor = lerp(1.0f.xxx, light.Color, EYE_CATCHLIGHT_COLOR_MIX);
+        catchlight = catchColor * (spec * catchWeight);
+    }
+    
+    return diffuse + catchlight;
+}
+
+//――――――――――――――――――――――――――――――――――
+// 服専用スポットライトの計算
+//――――――――――――――――――――――――――――――――――
+float3 EvaluateSpotLight_Cloth(
+	SurfaceInfo surface,
+	SpotLight light,
+	RaytracingAccelerationStructure scene)
+{
+    SpotLightSample s;
+    if (!TrySampleSpotLight(surface.WorldPos, light, s))
+        return 0.0f.xxx;
+    
+    float rawNdotL = dot(surface.Normal, s.L);
+    if (rawNdotL <= 0.0f) return 0.0f.xxx;
+    
+    if(TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance))
+        return 0.0f.xxx;
+    
+    // Wrap Diffuse + Oren-Nayar(布のマットな質感・陰影の柔らかさ)
+    float softNdotL = ComputeSoftDiffuse(rawNdotL, surface.Material.wrap);
+    float diffuseTerm = ComputeOrenNayarDiffuse(
+        surface.Normal, s.L, surface.ViewDir, surface.Material.roughness, 0.0f);
+    float3 diffuse = surface.Albedo * diffuseTerm;
+    
+    // 控え目な鏡面ハイライト(サテン・合皮・折り目の光沢用)
+    float3 specular = 0.0f.xxx;
+    if (surface.Material.specularScale > 0.0f)
+    {
+        float3 H = normalize(s.L + surface.ViewDir);
+        float NdotH = max(dot(surface.Normal, H), 0.0f);
+        float smoothness = 1.0f - surface.Material.roughness;
+        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
+        specular = (pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
+    }
+    
+    // 布の起毛光沢(Sheen)
+    float3 sheen = EvaluateFabricSheen(
+        surface.Normal, surface.ViewDir, surface.Albedo, softNdotL, surface.Material);
+    
+    return (diffuse + specular + sheen) * light.Color * (light.Intensity * s.Atten);
 }
 
 #endif

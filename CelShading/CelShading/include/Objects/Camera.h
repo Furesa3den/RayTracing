@@ -21,6 +21,9 @@ namespace Objects
 		XMMATRIX View();
 		XMMATRIX ProjectView();
 
+		// 平行移動する
+		void Pan(float deltaX, float deltaY);
+
 		// 注視点の周りを回転移動する(引数はラジアン)
 		void Orbit(float deltaYaw, float deltaPitch);
 

@@ -39,7 +39,7 @@ struct alignas(256) RayTracingCB {
 	XMMATRIX ViewInv; // ビュー逆行列
 	XMMATRIX ProjInv; // プロジェクション逆行列
 	DirectionalLightCB DirLight;
-	SpotLightCB SpotLight[3];
+	SpotLightCB SpotLight[5];
 	XMFLOAT3 AmbientColor;
 	float Padding;
 };
@@ -75,8 +75,9 @@ private:
 	float m_distance = 0.0f;
 
 	// ── ライト ─────────────────────────────────────────────────
+	static constexpr UINT kSpotLightCount = 5u;
 	DirectionalLightCB m_dirLightCB = {};
-	SpotLightCB m_spotLightCB[3] = {};
+	SpotLightCB m_spotLightCB[kSpotLightCount] = {};
 	XMFLOAT3 m_spotLightTarget = {};
 
 	// ── アクセラレーション構造 ────────────────────────────────────────────────

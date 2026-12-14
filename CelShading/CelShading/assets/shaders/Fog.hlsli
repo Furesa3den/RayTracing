@@ -10,7 +10,7 @@ static const float FOG_MAX_OPACITY  = 0.85f; // フォグの最大濃度(1.0未�
 
 // ── 距離フォグ（奥行き感：開始距離付き Exp2） ──────────────────────────────
 static const float FOG_START_DISTANCE   = 300.0f; // フォグが掛かり始める距離(キャラが手前でかすまないように確保)
-static const float FOG_DENSITY          = 0.001f; // 距離フォグの濃さ(大きいほど手前から濃くなる)
+static const float FOG_DENSITY          = 0.0005f; // 距離フォグの濃さ(大きいほど手前から濃くなる)
 
 // ── 高さフォグ（床付近に溜まるステージスモーク表現） ───────────────────────
 static const float FOG_HEIGHT_BASE      = 0.0f; // 最もスモークが濃い基準高さ(床のY座標)
@@ -25,13 +25,13 @@ static const uint VOLFOG_STEP_COUNT         = 8u; // 分割ステップ数(8:軽
 static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始める手前距離(カメラ直前のちらつき防止)
 static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
 static const float VOLFOG_DENSITY           = 0.0010f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
-static const float VOLFOG_EXTINCTION_SCALE  = 0.30f; // 距離による自己減衰の強さ
-static const float VOLFOG_SCATTER_STRENGTH  = 10.0f; // スポットライトの光芒の明るさ倍率
-static const float VOLFOG_ANISOTROPY        = 0.30f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
-static const float VOLFOG_ISO_BLEND         = 0.75f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
+static const float VOLFOG_EXTINCTION_SCALE  = 0.500f; // 距離による自己減衰の強さ
+static const float VOLFOG_SCATTER_STRENGTH  = 15.0f; // スポットライトの光芒の明るさ倍率
+static const float VOLFOG_ANISOTROPY        = 0.300f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
+static const float VOLFOG_ISO_BLEND         = 0.750f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
 static const float VOLFOG_ISO_PHASE         = 1.0f / (4.0f * PI); // 等方性位相定数(事前計算)
 static const float VOLFOG_HEIGHT_FALLOFF    = 0.003f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
-static const float VOLFOG_MIN_CONTRIB       = 0.01f; // これ未満の減衰率ではシャドウレイを省略
+static const float VOLFOG_MIN_CONTRIB       = 0.010f; // これ未満の減衰率ではシャドウレイを省略
 
 // ── ディザリング用定数（Interleaved Gradient Noise） ───────────────────────
 static const float VOLFOG_IGN_SCALE     = 52.9829189f;
