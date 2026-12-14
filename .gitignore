@@ -179,3 +179,7 @@ build-*/
 
 # Visual Studio document layout
 DocumentLayout.json
+
+# Assimp external library (keep headers, .lib and .dll)
+!**/external/assimp/
+!**/external/assimp/**
