@@ -207,12 +207,6 @@ void Engine::EndRender() {
 
 	m_pSwapChain->Present(syncInterval, presentFlags);
 
-	// 描画完了を待つ
-	WaitForGpu();
-
-	// バックバッファ番号更新
-	m_CurrentBackBufferIndex = m_pSwapChain->GetCurrentBackBufferIndex();
-
 	// 次のバックバッファへ切り替え(前フレームのGPU完了は待たずに進める)
 	MoveToNextFrame();
 }
