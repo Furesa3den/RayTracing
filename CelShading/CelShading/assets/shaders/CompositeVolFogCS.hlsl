@@ -28,7 +28,16 @@ float3 ACESFilmic(float3 x)
     const float c = 2.43f;
     const float d = 0.59f;
     const float e = 0.14f;
-    return saturate((x * (a * x + b)) / (x * (c * x + b) + e));
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+float3 LinearToSRGB(float3 lin)
+{
+    lin = max(lin, 0.0f);
+    float3 low = lin * 12.92f;
+    float3 high = 1.055f * pow(max(lin, 1e-6f), 1.0f / 2.4f) - 0.055f;
+    
+    return lerp(low, high, step(0.0031308f, lin));
 }
 
 [numthreads(8, 8, 1)]
@@ -89,6 +98,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float3 hdrColor = g_HdrColorSRV.Load(int3(dtid.xy, 0)).rgb;
     hdrColor += finalFog + bloom;
     
-    float3 ldrColor = ACESFilmic(hdrColor * TONEMAP_EXPOSURE);
-    g_Output[dtid.xy] = float4(ldrColor, 1.0f);
+    float3 ldrLinear = ACESFilmic(hdrColor * TONEMAP_EXPOSURE);
+    float3 ldrSrgb = LinearToSRGB(ldrLinear);
+    g_Output[dtid.xy] = float4(ldrSrgb, 1.0f);
 }

@@ -7,8 +7,8 @@
 #include "Fog.hlsli"
 
 // 背景グラデーションの色定義
-static const float3 SKY_HORIZON_COLOR = float3(0.5f, 0.5f, 0.5f); // 下側(地平線寄り・薄いグレー)
-static const float3 SKY_ZENITH_COLOR = float3(0.3f, 0.5f, 0.8f); // 上側(天頂寄り・薄いブルー)
+static const float3 SKY_HORIZON_COLOR = float3(0.214f, 0.214f, 0.214f); // 下側(地平線寄り・薄いグレー)
+static const float3 SKY_ZENITH_COLOR = float3(0.073f, 0.214f, 0.604f); // 上側(天頂寄り・薄いブルー)
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  ミスシェーダー (MissShaderIndex = 0)

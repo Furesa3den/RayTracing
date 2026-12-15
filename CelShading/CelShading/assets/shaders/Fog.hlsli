@@ -5,7 +5,7 @@
 
 // ── フォグ共通設定 ─────────────────────────────────────────────────────────
 // 暗いライブステージなら暗めの青紫〜黒、屋外なら空に近い色が馴染む
-static const float3 FOG_COLOR       = float3(0.05f, 0.06f, 0.10f); // フォグの色
+static const float3 FOG_COLOR       = float3(0.004f, 0.005f, 0.010f); // フォグの色
 static const float FOG_MAX_OPACITY  = 0.85f; // フォグの最大濃度(1.0未満にすると遠景がわずかに残る)
 
 // ── 距離フォグ（奥行き感：開始距離付き Exp2） ──────────────────────────────
@@ -26,7 +26,7 @@ static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始め
 static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
 static const float VOLFOG_DENSITY           = 0.0010f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
 static const float VOLFOG_EXTINCTION_SCALE  = 0.500f; // 距離による自己減衰の強さ
-static const float VOLFOG_SCATTER_STRENGTH  = 15.0f; // スポットライトの光芒の明るさ倍率
+static const float VOLFOG_SCATTER_STRENGTH  = 7.5f; // スポットライトの光芒の明るさ倍率
 static const float VOLFOG_ANISOTROPY        = 0.300f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
 static const float VOLFOG_ISO_BLEND         = 0.750f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
 static const float VOLFOG_ISO_PHASE         = 1.0f / (4.0f * PI); // 等方性位相定数(事前計算)

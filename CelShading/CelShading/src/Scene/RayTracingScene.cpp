@@ -84,7 +84,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.2f,
+		.intensity = 0.22f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[1] = SpotLightCB{
@@ -94,7 +94,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.2f,
+		.intensity = 0.18f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[2] = SpotLightCB{
@@ -104,7 +104,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(8.5f)),
 		.color = {1.0f, 1.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.2f,
+		.intensity = 0.18f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[3] = SpotLightCB{
@@ -114,7 +114,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {1.0f, 0.0f, 0.0f},
 		.outerCos = cosf(XMConvertToRadians(12.0f)),
-		.intensity = 0.2f,
+		.intensity = 0.15f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 	m_spotLightCB[4] = SpotLightCB{
@@ -124,7 +124,7 @@ bool RayTracingScene::Init()
 		.innerCos = cosf(XMConvertToRadians(10.0f)),
 		.color = {0.0f, 0.0f, 1.0f},
 		.outerCos = cosf(XMConvertToRadians(12.0f)),
-		.intensity = 0.2f,
+		.intensity = 0.15f,
 		.padding = {1.0f, 1.0f, 1.0f}
 	};
 
@@ -270,7 +270,7 @@ void RayTracingScene::Update()
 	{
 		cb->SpotLight[i] = m_spotLightCB[i];
 	}
-	cb->AmbientColor = { 0.1f, 0.1f, 0.1f };
+	cb->AmbientColor = { 0.012f, 0.012f, 0.015f };
 	cb->Padding = 0.0f;
 }
 

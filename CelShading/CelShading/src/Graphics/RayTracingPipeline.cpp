@@ -550,7 +550,7 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 	{
 		void* shaderIds[static_cast<size_t>(ShaderType::Count)] = {
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupName),
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupName),
+			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupSkinName),
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupHairName),
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupEyeName),
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupClothName),
