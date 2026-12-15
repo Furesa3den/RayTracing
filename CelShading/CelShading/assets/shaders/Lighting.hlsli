@@ -234,7 +234,7 @@ float3 EvaluateSpotLight_Skin(
         specular = (pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
     }
     
-    return (diffuse + shadowFactor + specular) * light.Color * (light.Intensity * s.Atten);
+    return (diffuse * shadowFactor + specular) * light.Color * (light.Intensity * s.Atten);
 }
 
 //――――――――――――――――――――――――――――――――――
