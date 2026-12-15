@@ -31,7 +31,10 @@ static const float VOLFOG_ANISOTROPY        = 0.300f; // 前方散乱の強さ g
 static const float VOLFOG_ISO_BLEND         = 0.750f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
 static const float VOLFOG_ISO_PHASE         = 1.0f / (4.0f * PI); // 等方性位相定数(事前計算)
 static const float VOLFOG_HEIGHT_FALLOFF    = 0.003f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
+static const float VOLFOG_MIN_STEP_LENGTH   = 80.0f; // 1ステップあたりの最小刻み幅(短い区間の過剰分割を防ぐ)
 static const float VOLFOG_MIN_CONTRIB       = 0.010f; // これ未満の減衰率ではシャドウレイを省略
+static const float VOLFOG_MIN_RADIANCE      = 0.0005f; // これ未満の推定寄与ではシャドウレイを省略
+static const float VOLFOG_MIN_TRANSMITTANCE = 0.01f; // これ未満まで減衰したらマーチングを打ち切る
 
 // ── ディザリング用定数（Interleaved Gradient Noise） ───────────────────────
 static const float VOLFOG_IGN_SCALE     = 52.9829189f;
@@ -239,7 +242,7 @@ float3 EvaluateSingleSpotVolFog(
     float marchEnd, float jitter,
     RaytracingAccelerationStructure scene)
 {
-    if (light.Intensity <= 0.0f) { return 0.0f.xxx; }
+    if (light.Intensity <= 0.0f) return 0.0f.xxx;
     
     float tNear, tFar;
     if (!IntersectRaySphere(rayOrigin, rayDir, light.Position, light.Range, tNear, tFar))
@@ -250,7 +253,7 @@ float3 EvaluateSingleSpotVolFog(
     // マーチ区間を[VOLFOG_START_DISTANCE, marchEnd]内にクリップ
     float tStart = max(VOLFOG_START_DISTANCE, tNear);
     float tEnd = min(marchEnd, tFar);
-    if (tEnd <= tStart) { return 0.0f.xxx; }
+    if (tEnd <= tStart) return 0.0f.xxx;
     
     // さらにスポットライトの円錐内部の区間だけへ絞り込む
     if (!ClipRayToSpotCone(
@@ -261,7 +264,11 @@ float3 EvaluateSingleSpotVolFog(
         return 0.0f.xxx;
     }
     
-    float stepSize = (tEnd - tStart) / (float) VOLFOG_STEP_COUNT;
+    // 交差区間の長さに応じてステップ数を動的に決定
+    float marchLen = tEnd - tStart;
+    uint stepCount = clamp((uint) ceil(marchLen / VOLFOG_MIN_STEP_LENGTH), 1u, VOLFOG_STEP_COUNT);    
+    float stepSize = marchLen / (float) stepCount;
+    
     float rangeSq = light.Range * light.Range;
     float invRange = 1.0f / max(light.Range, EPSILON);
     
@@ -273,13 +280,18 @@ float3 EvaluateSingleSpotVolFog(
     // カメラから交差開始点までの自己減衰を初期透過率として反映
     float preDist = tStart - VOLFOG_START_DISTANCE;
     float transmittance = exp(-VOLFOG_DENSITY * VOLFOG_EXTINCTION_SCALE * preDist);
-    float3 inScattering = 0.0f.xxx;
+    if (transmittance < VOLFOG_MIN_TRANSMITTANCE) return 0.0f.xxx;
+    
     
     // 1ステップごとに蒸散するライト固有の定数係数
     float3 baseLightColor = light.Color * (light.Intensity * VOLFOG_SCATTER_STRENGTH);
+    float baseLightPeak = max(baseLightColor.r, max(baseLightColor.g, baseLightColor.b));
+    if (baseLightPeak <= EPSILON) return 0.0f.xxx;
+    
+    float3 inScattering = 0.0f.xxx;
     
     [loop]
-    for (uint step = 0u; step < VOLFOG_STEP_COUNT; step++)
+    for (uint step = 0u; step < stepCount; step++)
     {
         float t = tStart + ((float) step + jitter) * stepSize;
         float3 samplePos = rayOrigin + rayDir * t;
@@ -299,8 +311,9 @@ float3 EvaluateSingleSpotVolFog(
         float distSq = dot(toLight, toLight);
         if (distSq <= rangeSq && distSq >= EPSILON)
         {
-            float distance = sqrt(distSq);
-            float3 L = toLight / distance;
+            float invDist = rsqrt(distSq);
+            float distance = distSq * invDist;
+            float3 L = toLight * invDist;
             float theta = dot(-L, light.Direction);
             
             if (theta >= light.OuterCos)
@@ -310,17 +323,24 @@ float3 EvaluateSingleSpotVolFog(
                 float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
                 float atten = distAtten * spotAtten;
 
-                if (atten >= VOLFOG_MIN_CONTRIB && !TraceVolFogShadowRay(scene, samplePos, L, distance))
+                if (atten >= VOLFOG_MIN_CONTRIB)
                 {
+                    // シャドウレイ発射前に寄与量を見積もり、視認限界未満なら省略
                     float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
                     float phase = ComputeVolFogPhase(cosTheta, VOLFOG_ANISOTROPY);
+                    float contribScale = transmittance * atten * phase * scatterAmount;
                     
-                    inScattering += transmittance * baseLightColor * (atten * phase * scatterAmount);                    
+                    if(contribScale * baseLightPeak >= VOLFOG_MIN_RADIANCE
+                            && !TraceVolFogShadowRay(scene, samplePos, L, distance))
+                    {
+                        inScattering += baseLightColor * contribScale;                        
+                    }                                        
                 }                
             }
         }
 
         transmittance *= stepTransmittance;
+        if (transmittance < VOLFOG_MIN_TRANSMITTANCE) break;
     }
 
     return inScattering;
