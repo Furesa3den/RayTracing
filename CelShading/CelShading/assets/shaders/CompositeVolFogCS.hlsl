@@ -7,14 +7,14 @@
 RWTexture2D<float4> g_Output        : register(u0); // 最終出力 LDR (R8G8B8A8_UNORM / 書き込み専用)
 Texture2D<float4>   g_HdrColorSRV   : register(t0); // フル解像度 HDR カラー
 Texture2D<float>    g_HitDistSRV    : register(t1); // フル解像度ヒット距離
-Texture2D<float4>   g_HalfVolFogSRV : register(t2); // 半解像度ボリュームフォグ (RGB:光芒, A:基準距離)
+Texture2D<float4>   g_VolFogSRV     : register(t2); // 低解像度ボリュームフォグ (RGB:光芒, A:基準距離)
 Texture2D<float4>   g_BloomSRV      : register(t3); // 1/4 解像度ブルーム結果
 SamplerState        g_LinearClamp   : register(s0); // Linear / Clamp サンプラー
 
 // 距離差によるエッジ保持の鋭さ(小さいほど輪郭で厳しく切り離す)
 // ※ シーンの距離スケールに合わせて調整(現状のスケール感なら0.02～0.05付近から確認)
 static const float BILATERAL_DEPTH_SIGMA   = 0.03f; // 深度差のエッジ保持の鋭さ
-static const float BILATERAL_SPATIAL_SIGMA = 5.0f; // 空間ぼかしの広がり(大きいほど滑らか)
+static const float BILATERAL_SPATIAL_SIGMA = 1.25f; // 空間ぼかしの広がり(大きいほど滑らか)
 static const float WEIGHT_EPSILON          = 1e-5f;
 
 static const float BLOOM_INTENSITY  = 1.0f; // ブルームの合成強度
@@ -39,14 +39,15 @@ void main(uint3 dtid : SV_DispatchThreadID)
     if (dtid.x >= fullW || dtid.y >= fullH) return;
     
     uint halfW, halfH;
-    g_HalfVolFogSRV.GetDimensions(halfW, halfH);
+    g_VolFogSRV.GetDimensions(halfW, halfH);
     
     float fullDist = g_HitDistSRV.Load(int3(dtid.xy, 0));
     
-    // ── 1. 半解像度ボリュームフォグの 3x3 バイラテラルアップサンプリング ──
+    // ── 1. 低解像度ボリュームフォグの 3x3 バイラテラルアップサンプリング ──
     // 対応する半解像度空間での連続座標と最寄り中心テクセル
-    float2 halfPos = float2(dtid.xy) * 0.5f;
-    int2 centerIdx = int2(floor(halfPos + 0.5f));
+    float2 uv = (float2(dtid.xy) + 0.5f) / float2(fullW, fullH);
+    float2 fogPos = uv * float2(halfW, halfH) - 0.5f;
+    int2 centerIdx = int2(floor(fogPos + 0.5f));
     const int2 maxHalfCoord = int2(halfW - 1, halfH - 1);
     const float invTwoSigma2 = 0.5f / (BILATERAL_SPATIAL_SIGMA * BILATERAL_SPATIAL_SIGMA);
     
@@ -54,16 +55,16 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float totalWeight = 0.0f;
         
     [unroll]
-    for (int dy = -1; dy < 1; dy++)
+    for (int dy = -1; dy <= 1; dy++)
     {
         [unroll]
-        for (int dx = -1; dx < 1; dx++)
+        for (int dx = -1; dx <= 1; dx++)
         {
             int2 sampleIdx = clamp(centerIdx + int2(dx, dy), int2(0, 0), maxHalfCoord);
-            float4 sampleData = g_HalfVolFogSRV.Load(int3(sampleIdx, 0));
+            float4 sampleData = g_VolFogSRV.Load(int3(sampleIdx, 0));
             
             // 空間ガウシアン重み(半解像度テクセル中心からの距離)
-            float2 diff = float2(sampleIdx) - halfPos;
+            float2 diff = float2(sampleIdx) - fogPos;
             float spatialW = exp(-dot(diff, diff) * invTwoSigma2);
             
             // 深度バイラテラル重み(輪郭のにじみを防止)
@@ -79,10 +80,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
     // 4点全てと深度が大きく離れた極端なエッジでは最寄りテクセルへフォールバック
     float3 finalFog = (totalWeight > WEIGHT_EPSILON)
         ? (accumFog / totalWeight)
-        : g_HalfVolFogSRV.Load(int3(clamp(centerIdx, int2(0, 0), maxHalfCoord), 0)).rgb;
+        : g_VolFogSRV.Load(int3(clamp(centerIdx, int2(0, 0), maxHalfCoord), 0)).rgb;
     
     // ── 2. ブルームのバイリニア拡大サンプリング ──────────────────────────
-    float2 uv = (float2(dtid.xy) + 0.5f) / float2(fullW, fullH);
     float3 bloom = g_BloomSRV.SampleLevel(g_LinearClamp, uv, 0).rgb * BLOOM_INTENSITY;
     
     // ── 3. HDR 空間で加算し、トーンマッピングして最終出力へ書き込む ──────

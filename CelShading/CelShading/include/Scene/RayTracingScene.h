@@ -106,14 +106,18 @@ private:
 	ComPtr<ID3D12Resource> m_outputBuffer;     // フル解像度カラー(R8G8B8A8_UNORM)
 	ComPtr<ID3D12Resource> m_hdrBuffer;        // Pass1 HDRカラー(R16G16B16A16_FLOAT)
 	ComPtr<ID3D12Resource> m_hitDistBuffer;    // フル解像度ヒット距離(R32_FLOAT)
-	ComPtr<ID3D12Resource> m_halfVolFogBuffer; // 半解像度ボリュームフォグ(R16G16B16A16_FLOAT)
-	ComPtr<ID3D12Resource> m_bloomBufferA;     // 1/4解像度ブルームA(R16G16B16A16_FLOAT)
-	ComPtr<ID3D12Resource> m_bloomBufferB;     // 1/4解像度ブルームB(R16G16B16A16_FLOAT)
+	ComPtr<ID3D12Resource> m_volFogBuffer;     // 低解像度ボリュームフォグ(R16G16B16A16_FLOAT)
+	ComPtr<ID3D12Resource> m_bloomBufferA;     // 低解像度ブルームA(R16G16B16A16_FLOAT)
+	ComPtr<ID3D12Resource> m_bloomBufferB;     // 低解像度ブルームB(R16G16B16A16_FLOAT)
 
-	UINT m_halfWidth   = 0;
-	UINT m_halfHeight  = 0;
+	static constexpr UINT kVolFogDownscale = 4; // 1/X ボリュームフォグ解像度
+	UINT m_volFogWidth = 0;
+	UINT m_volFogHeight = 0;
+
+	static constexpr UINT kBloomDownscale = 4; // 1/X ブルーム解像度
 	UINT m_bloomWidth  = 0;
 	UINT m_bloomHeight = 0;
+
 	
 	D3D12_CPU_DESCRIPTOR_HANDLE m_outputUAVCpuHandle = {};
 	D3D12_GPU_DESCRIPTOR_HANDLE m_outputUAVGpuHandle = {};

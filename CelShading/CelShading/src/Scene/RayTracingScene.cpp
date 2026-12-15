@@ -517,10 +517,10 @@ bool RayTracingScene::CreateOutputBuffer()
 		return true;
 	};
 	
-	m_halfWidth   = (WINDOW_WIDTH + 1) / 2;
-	m_halfHeight  = (WINDOW_HEIGHT + 1) / 2;
-	m_bloomWidth  = (WINDOW_WIDTH + 3) / 4;
-	m_bloomHeight = (WINDOW_HEIGHT + 3) / 4;
+	m_volFogWidth   = (WINDOW_WIDTH + kVolFogDownscale - 1) / kVolFogDownscale;
+	m_volFogHeight  = (WINDOW_HEIGHT + kVolFogDownscale - 1) / kVolFogDownscale;
+	m_bloomWidth  = (WINDOW_WIDTH + kBloomDownscale - 1) / kBloomDownscale;
+	m_bloomHeight = (WINDOW_HEIGHT + kBloomDownscale - 1) / kBloomDownscale;
 
 	if (!createTex2D(DXGI_FORMAT_R8G8B8A8_UNORM, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_outputBuffer, "LDR出力バッファ")) return false;
@@ -528,8 +528,8 @@ bool RayTracingScene::CreateOutputBuffer()
 		m_hdrBuffer, "HDR出力バッファ")) return false;
 	if (!createTex2D(DXGI_FORMAT_R32_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_hitDistBuffer, "ヒット距離バッファ")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_halfWidth, m_halfHeight,
-		m_halfVolFogBuffer, "半解像度フォグバッファ")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_volFogWidth, m_volFogHeight,
+		m_volFogBuffer, "フォグバッファ")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
 		m_bloomBufferA, "ブルームバッファA")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
@@ -585,7 +585,7 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 	// DXR Pass 1・2用
 	registerTexUAV(SLOT_HDR_UAV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexUAV(SLOT_HITDIST_UAV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
-	registerTexUAV(SLOT_HALFVOLFOG_UAV, m_halfVolFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexUAV(SLOT_HALFVOLFOG_UAV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	{
 		// TLAS SRV
 		D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
@@ -604,7 +604,7 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 	// コンポジット用SRV 4枚連続＋ブルーム入力用
 	registerTexSRV(SLOT_HDR_SRV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexSRV(SLOT_COMP_HITDIST_SRV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
-	registerTexSRV(SLOT_HALFVOLFOG_SRV, m_halfVolFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_HALFVOLFOG_SRV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexSRV(SLOT_BLOOM_A_SRV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexSRV(SLOT_BLOOM_B_SRV, m_bloomBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 
@@ -713,12 +713,12 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	}
 
 	// =========================================================================
-	//  Pass 2: 半解像度ボリュームフォグ (RayGen_VolFog)
-	//          m_hitDistBuffer (t1) を読み、m_halfVolFogBuffer (u2) へ書き込む
+	//  Pass 2: 低解像度ボリュームフォグ (RayGen_VolFog)
+	//          m_hitDistBuffer (t1) を読み、m_volFogBuffer (u2) へ書き込む
 	// =========================================================================
 	// グローバルRS・StateObject・ルートパラメータは Pass 1 から継続してそのまま使える
 	D3D12_DISPATCH_RAYS_DESC volFogDesc =
-		m_pipeline.MakeDispatchRaysDesc(m_halfWidth, m_halfHeight, 1);
+		m_pipeline.MakeDispatchRaysDesc(m_volFogWidth, m_volFogHeight, 1);
 	cmd->DispatchRays(&volFogDesc);
 
 	// ── レイ本数カウンタを Readback バッファへコピー ──────────────────────
@@ -748,7 +748,7 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
 			CD3DX12_RESOURCE_BARRIER::Transition(
-				m_halfVolFogBuffer.Get(),
+				m_volFogBuffer.Get(),
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
 		};
@@ -852,7 +852,7 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 			CD3DX12_RESOURCE_BARRIER::Transition(
-				m_halfVolFogBuffer.Get(),
+				m_volFogBuffer.Get(),
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 			CD3DX12_RESOURCE_BARRIER::Transition(

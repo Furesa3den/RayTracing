@@ -14,9 +14,9 @@ RWTexture2D<float4>           g_Output : register(u0); // 出力画像
 RWTexture2D<float>           g_HitDist : register(u1); // ヒット距離出力
 RaytracingAccelerationStructure g_TLAS : register(t0); // TLAS
 
-// 半解像度パス用の出力
+// 低解像度パス用の出力
 Texture2D<float>    g_HitDistSRV : register(t1);
-RWTexture2D<float4> g_HalfVolFog : register(u2);
+RWTexture2D<float4> g_VolFog : register(u2);
 
 [shader("raygeneration")]
 void RayGen()
@@ -82,16 +82,19 @@ void RayGen()
 [shader("raygeneration")]
 void RayGen_VolFog()
 {
-    uint2 halfIndex = DispatchRaysIndex().xy;
-    uint2 halfDim = DispatchRaysDimensions().xy;
+    uint2 fogIndex = DispatchRaysIndex().xy;
+    uint2 fogDim = DispatchRaysDimensions().xy;
     
-    // フル解像度サイズを取得し、対応する2x2ブロックの左上座標を求める
+    // 低解像度テクセル中心に対応する正規化UV
+    float2 uv = (float2(fogIndex) + PIXEL_CENTER_OFFSET) / float2(fogDim);
+    
+    // フル解像度サイズを取得し、対応するブロックの左上座標を求める
     uint fullW, fullH;
     g_HitDistSRV.GetDimensions(fullW, fullH);
-    uint2 fullCoord = min(halfIndex * 2u, uint2(fullW - 1u, fullH - 1u));
+    uint2 fullCoord = min(uint2(uv * float2(fullW, fullH)), uint2(fullW - 1u, fullH - 1u));
     
     // フル解像度ピクセルの中心に対応するNDCからレイ方向を再構築
-    float2 ndc = ((float2(fullCoord) + PIXEL_CENTER_OFFSET) / float2(fullW, fullH)) * 2.0f - 1.0f;
+    float2 ndc = uv * 2.0f - 1.0f;
     ndc.y = -ndc.y;
     
     float4 rayTargetView = mul(g_ProjInv, float4(ndc, 1.0f, 1.0f));
@@ -105,8 +108,8 @@ void RayGen_VolFog()
     
     // ボリュームフォグを計算(ピクセル数は1/4)
     float3 volLight = EvaluateVolumetricLight(
-        rayOriginWorld, rayDirection, hitDist, halfIndex, g_TLAS);
+        rayOriginWorld, rayDirection, hitDist, fogIndex, g_TLAS);
     
     // RGB = 光芒、A = バイラテラル判定用の基準距離
-    g_HalfVolFog[halfIndex] = float4(volLight, hitDist);
+    g_VolFog[fogIndex] = float4(volLight, hitDist);
 }
