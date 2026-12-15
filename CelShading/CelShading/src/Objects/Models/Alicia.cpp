@@ -14,7 +14,7 @@ namespace Objects::Models
 			.metallic = 0.0f,
 			.specularScale = 0.15f,
 			.sheen = 0.0f,
-			.wrap = 0.25f,
+			.wrap = 0.75f,
 			.sheenColor = {0.0f, 0.0f, 0.0f},
 			.fabricFreq = 0.0f
 		};
