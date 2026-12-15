@@ -56,7 +56,7 @@ namespace Objects
 		void UpdateSkinning();
 
 		bool LoadAnimation(const wchar_t* filePath);
-		void UpdateAnimation(float deltaTime);
+		bool UpdateAnimation(float deltaTime);
 
 		std::vector<Mesh>& GetMeshes();
 		std::vector<VertexBuffer*>& GetVertexBuffers();

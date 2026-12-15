@@ -217,8 +217,7 @@ void RayTracingScene::Update()
 	// モーション再生&スキニング
 	for (UINT m=0; m<kModelCount; ++m){
 		if(m_models[m] && m_models[m]->HasSkeleton()){
-			m_models[m]->UpdateAnimation(deltaTime);
-			m_asDirty = true; // 頂点が変形したのでBLAS/TLASを更新する
+			m_asDirty = m_models[m]->UpdateAnimation(deltaTime);
 		}
 	}
 

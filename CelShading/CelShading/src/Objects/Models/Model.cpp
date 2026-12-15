@@ -377,9 +377,10 @@ namespace Objects {
 		}
 	}
 
-	void Model::UpdateAnimation(float deltaTime){
-		if (!m_hasAnim || m_animation.Duration <= 0.0f) return;
+	bool Model::UpdateAnimation(float deltaTime){
+		if (!m_hasAnim || m_animation.Duration <= 0.0f) return false;
 
+		const float prevTime = m_animTime;
 		m_animTime += deltaTime * m_animation.TicksPerSecond;
 		if(m_loopAnim){
 			m_animTime = std::fmod(m_animTime, m_animation.Duration);
@@ -388,7 +389,10 @@ namespace Objects {
 			m_animTime = m_animation.Duration;
 		}
 
+		if (m_animTime == prevTime) return false;
+
 		UpdateSkinning();
+		return true;
 	}
 
 #pragma endregion
