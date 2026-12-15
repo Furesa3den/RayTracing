@@ -35,6 +35,9 @@ static const float EYE_CATCHLIGHT_COLOR_MIX = 0.25f; // ライト色を混ぜる
 static const float EYE_CATCHLIGHT_LID_ATTEN = 0.50f; // 上まぶたの影領域でキャッチライトを抑える最低割合
 static const float EYE_CATCHLIGHT_MAX_LUM   = 0.90f; // ブルーム暴走を防ぐキャッチライト輝度上限
 
+// ── 服ライティング用定数（Linear 空間前提） ────────────────────────────────
+static const float CLOTH_SHADOW_BOUNCE = 0.12f; // 遮蔽影側に残すわずかな間接・透過光
+
 // シェーディングに必要なヒット地点の表面情報
 struct SurfaceInfo
 {
@@ -378,30 +381,40 @@ float3 EvaluateSpotLight_Cloth(
     float rawNdotL = dot(surface.Normal, s.L);
     if (rawNdotL <= 0.0f) return 0.0f.xxx;
     
-    if(TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance))
-        return 0.0f.xxx;
+    float clothLift = saturate(surface.Material.wrap);
+    bool occluded = TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance);
     
-    // Wrap Diffuse + Oren-Nayar(布のマットな質感・陰影の柔らかさ)
+    // wrap == 0は遮蔽時に即リターン
+    if (occluded && clothLift <= 0.0f) return 0.0f.xxx;
+    
+    // 影側にも布の透過・バウンス光をわずかに残す(wrap == 0なら0)
+    float shadowFactor = occluded ? (CLOTH_SHADOW_BOUNCE * clothLift) : 1.0f;
+    
+    // Oren-Nayarのマットな陰影をベースにwrapに応じてSoftDiffuseへ寄せて明るさを補う
     float softNdotL = ComputeSoftDiffuse(rawNdotL, surface.Material.wrap);
-    float diffuseTerm = ComputeOrenNayarDiffuse(
+    float orenNayar = ComputeOrenNayarDiffuse(
         surface.Normal, s.L, surface.ViewDir, surface.Material.roughness, 0.0f);
-    float3 diffuse = surface.Albedo * diffuseTerm;
+    float diffuseTerm = lerp(orenNayar, softNdotL, clothLift);
+    float3 diffuse = surface.Albedo * (diffuseTerm * shadowFactor);
     
     // 控え目な鏡面ハイライト(サテン・合皮・折り目の光沢用)
     float3 specular = 0.0f.xxx;
-    if (surface.Material.specularScale > 0.0f)
+    if (!occluded && surface.Material.specularScale > 0.0f)
     {
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
         float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
-        specular = (pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
+        specular = (pow(max(NdotH, POW_MIN_EPSILON), shininess)
+            * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
     }
     
     // 布の起毛光沢(Sheen)
-    float3 sheen = EvaluateFabricSheen(
-        surface.Normal, surface.ViewDir, surface.Albedo, softNdotL, surface.Material);
+    float3 sheen = occluded 
+        ? 0.0f.xxx 
+        : EvaluateFabricSheen(
+            surface.Normal, surface.ViewDir, surface.Albedo, softNdotL, surface.Material);
     
     return (diffuse + specular + sheen) * light.Color * (light.Intensity * s.Atten);
 }

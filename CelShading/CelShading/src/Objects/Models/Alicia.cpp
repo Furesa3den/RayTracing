@@ -43,11 +43,11 @@ namespace Objects::Models
 
 		constexpr MaterialParam kMatClothing = {
 			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 1.0f,
+			.roughness = 0.85f,
 			.metallic = 0.00f,
 			.specularScale = 0.02f,
-			.sheen = 0.06f,
-			.wrap = 0.25f,
+			.sheen = 0.12f,
+			.wrap = 0.65f,
 			.sheenColor = {1.0f, 1.0f, 1.0f},
 			.fabricFreq = 500.0f
 		};
@@ -57,8 +57,8 @@ namespace Objects::Models
 			.roughness = 0.600f,
 			.metallic = 0.010f,
 			.specularScale = 0.02f,
-			.sheen = 0.70f,
-			.wrap = 0.40f,
+			.sheen = 0.85f,
+			.wrap = 0.0f,
 			.sheenColor = {1.0f, 1.0f, 1.0f},
 			.fabricFreq = 800.0f
 		};
