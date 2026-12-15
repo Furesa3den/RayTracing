@@ -14,7 +14,7 @@ namespace Objects::Models
 			.metallic = 0.0f,
 			.specularScale = 0.15f,
 			.sheen = 0.0f,
-			.wrap = 0.15f,
+			.wrap = 0.25f,
 			.sheenColor = {0.0f, 0.0f, 0.0f},
 			.fabricFreq = 0.0f
 		};
@@ -77,7 +77,7 @@ namespace Objects::Models
 			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatEye, ShaderType::Eye}, // 白目
 			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin, ShaderType::Skin}, // まつ毛
 			{L"assets/models/Alicia/Texture/Alicia_eye.tga", kMatEye, ShaderType::Eye}, // 瞳
-			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin},
+			{L"assets/models/Alicia/Texture/Alicia_face.tga", kMatSkin, ShaderType::Skin},
 			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
 			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},
 			{L"assets/models/Alicia/Texture/Alicia_other.tga", kMatEmisive},

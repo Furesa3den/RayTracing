@@ -184,7 +184,7 @@ HitSurface FetchHitSurface(BuiltInTriangleIntersectionAttributes attr, bool isPr
     
     // ray cone で推定した LOD を指定してサンプリングする
     float4 texColor = g_DiffuseTex.SampleLevel(g_Sampler, hit.UV, hit.Lod);
-    hit.Albedo = texColor.rgb;
+    hit.Albedo = SRGBToLinear(texColor.rgb);
 
     return hit;
 }

@@ -11,6 +11,13 @@ static const float SPEC_SHININES_MAX     = 128.0f; // 最も滑らかな面の�
 static const float BLINN_NORM_FACTOR     = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
 static const float LIGHT_MIN_ATTEN       = 0.005f; // これ未満の減衰率ではシャドウレイとシェーディングを省略
 
+// ── 肌ライティング用定数（Linear 空間前提） ────────────────────────────────
+static const float3 SKIN_SHADOW_TINT = float3(0.24f, 0.13f, 0.10f); // 影側に残す暖色透過光
+static const float3 SKIN_SSS_COLOR = float3(1.00f, 0.36f, 0.22f); // 明暗境界の皮下散乱色
+static const float SKIN_SSS_STRENGTH = 0.85f; // 皮下散乱の強さ
+static const float SKIN_SSS_SHADOW_KEEP = 0.35f; // 遮蔽影側での皮下散乱残存率
+static const float SKIN_LIGHT_COLOR_BLEND = 0.65f; // ライト色の反映率(1.0で物理そのまま)
+
 // ── 目ライティング用定数 ─────────────────────────────────────────────────────
 static const float EYE_LIGHT_COLOR_BLEND = 0.15f; // ライトカラーのブレンド率
 static const float EYE_DIFFUSE_WRAP      = 0.50f; // 顔の向きによる減衰の柔らかさ
@@ -18,7 +25,7 @@ static const float EYE_LIGHT_SCALE       = 0.75f; // 周囲の歯だと馴染ま
 // 上まぶたのグラデーション影
 static const float EYE_LID_SHADOW_START  = 0.05f; // 影が始まる上向き度合い
 static const float EYE_LID_SHADOW_END    = 0.55f; // 影が最も濃くなる上向き度合い
-static const float3 EYE_LID_SHADOW_TINT  = float3(0.5175f, 0.5520f, 0.7130f); // 最暗部の乗算色
+static const float3 EYE_LID_SHADOW_TINT  = float3(0.231f, 0.266f, 0.468f); // 最暗部の乗算色
 // スポットライト連動キャッチライト
 static const float EYE_CATCHLIGHT_EXPONENT  = 140.0f; // 光点の鋭さ(大きいほど小さく丸い点になる)
 static const float EYE_CATCHLIGHT_EDGE_MIN  = 0.35f; // セル調エッジの開始しきい値
@@ -209,32 +216,47 @@ float3 EvaluateSpotLight_Skin(
     if (!TrySampleSpotLight(surface.WorldPos, light, s))
         return 0.0f.xxx;
     
+    float wrap = max(surface.Material.wrap, 0.0f);
     float rawNdotL = dot(surface.Normal, s.L);
-    if (rawNdotL <= 0.0f) return 0.0f.xxx;
+    if (rawNdotL <= -wrap) return 0.0f.xxx;
     
-    // 幾何法線を使ってシャドウレイを発射
-    bool shadowed = TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance);
+    // 光が正面側から当たる箇所のみシャドウレイを発射
+    // 裏側での自己交差・無駄なレイを回避
+    bool occluded = (rawNdotL > 0.0f)
+        && TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance);
     
-    // 肌は陰になった箇所もわずかに散乱光を残す
-    float shadowFactor = shadowed ? 0.15f : 1.0f;
+    // 影側は赤みを残した暖色ティントにして青紫・土気色へ沈みを防ぐ
+    float3 shadowTint = occluded ? SKIN_SHADOW_TINT : 1.0f.xxx;
+        
+    // 柔らかい拡散 + 明暗境界(ターミネーター)の簡易皮下散乱(SSS)
+    float directNdotL = ComputeSoftDiffuse(rawNdotL, wrap * 0.5f);
+    float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
+    float sssBand = saturate(wrappedNdotL - saturate(rawNdotL));
+    float sssShadow = occluded ? SKIN_SSS_SHADOW_KEEP : 1.0f;
     
-    // Wrap Diffuse + Oren-Nayar(布のマットな質感・陰影の柔らかさ)
-    float diffuseTerm = ComputeSoftDiffuse(rawNdotL, surface.Material.wrap);
-    float3 diffuse = surface.Albedo * diffuseTerm;
+    float3 diffuse = surface.Albedo * (
+        directNdotL * shadowTint + SKIN_SSS_COLOR * (sssBand * SKIN_SSS_STRENGTH * sssShadow)
+    );
     
-    // 控え目な鏡面ハイライト(サテン・合皮・折り目の光沢用)
+    // 控え目な鏡面ハイライト(遮蔽されていない日向側のみ)
     float3 specular = 0.0f.xxx;
-    if (!shadowed && surface.Material.specularScale > 0.0f)
+    if (!occluded && rawNdotL > 0.0f && surface.Material.specularScale > 0.0f)
     {
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
         float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
-        specular = (pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
+        specular = (pow(max(NdotH, POW_MIN_EPSILON), shininess)
+            * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
+
     }
     
-    return (diffuse * shadowFactor + specular) * light.Color * (light.Intensity * s.Atten);
+    // 強いカラーライト下でも肌の血色が極端に崩れないよう再度をやや馴染ませる
+    float lightLuma = dot(light.Color, float3(0.2126f, 0.7152f, 0.0722f));
+    float3 skinLightColor = lerp(lightLuma.xxx, light.Color, SKIN_LIGHT_COLOR_BLEND);
+    
+    return (diffuse + specular) * skinLightColor * (light.Intensity * s.Atten);
 }
 
 //――――――――――――――――――――――――――――――――――

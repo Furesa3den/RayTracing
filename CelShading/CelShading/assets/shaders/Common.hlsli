@@ -52,7 +52,15 @@ void CountRay(uint statIndex)
     }
 }
 
-
+// sRGB → Linear変換(IEC 61966-2-1)
+float3 SRGBToLinear(float3 srgb)
+{
+    srgb = max(srgb, 0.0f);
+    float3 low = srgb / 12.92f;
+    float3 high = pow(max((srgb + 0.055f) / 1.055f, POW_MIN_EPSILON), 2.4f);
+    
+    return lerp(low, high, step(0.04045f, srgb));
+}
 
 // 平行光源データ
 struct DirectionalLight
