@@ -3,6 +3,23 @@
 #include <DirectXMath.h>
 #include "Objects/Models/Skeleton.h"
 
+struct EmbeddedTexture {
+	std::string Key; // "*0"などの識別子(同一テクスチャの重複ロード防止用)
+	std::vector<uint8_t> Data; // 圧縮済みバイト列(PNG/JPEG)
+	uint32_t Width = 0; // 非圧縮時のみ使用(圧縮時は0)
+	uint32_t Height = 0;
+};
+
+struct Mesh {
+	std::string Name; // メッシュ名
+	std::string MaterialName; // マテリアル名
+	std::vector<Vertex> Vertices;
+	std::vector<uint32_t> Indices;
+	std::wstring DiffuseMap; // 外部ファイルパス(FBX等)
+	EmbeddedTexture EmbeddedDiffuse; // 埋め込みテクスチャ(VRM/GLB用)
+	std::vector<VertexSkinData> SkinData;
+};
+
 struct Vertex {
 public:
 	DirectX::XMFLOAT3 Position; // 位置座標
