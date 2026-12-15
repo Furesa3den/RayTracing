@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/ComPtr.h"
 #include <string>
+#include <DirectXTex.h>
 #include <d3dx12.h>
 
 class DescriptorHeap;
@@ -11,6 +12,7 @@ public:
 	static Texture2D* Get(std::string path); // stringで受け取ったパスからテクスチャを読み込み
 	static Texture2D* Get(std::wstring path); // wstringで受け取ったパスからテクスチャを読み込み
 	static Texture2D* GetWhite(); // 白の単色テクスチャを生成する
+	static Texture2D* GetFromMemory(const uint8_t* data, size_t size);
 	bool IsValid(); // 正常に読み込まれているかどうか
 
 	ID3D12Resource* Resource(); // リソースを返す
@@ -21,9 +23,12 @@ private:
 	Texture2D(std::string path);
 	Texture2D(std::wstring path);
 	Texture2D(ID3D12Resource* buffer);
+	Texture2D(const uint8_t* data, size_t size);
 	ComPtr<ID3D12Resource> m_pResource; // リソース
 	bool Load(std::string& path);
 	bool Load(std::wstring& path);
+	bool LoadFromMemory(const uint8_t* data, size_t size);
+	bool CreateFromScratchImage(DirectX::ScratchImage& scratch);
 
 	static ID3D12Resource* GetDefaultResource(size_t width, size_t height);
 
