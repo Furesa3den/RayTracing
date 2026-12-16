@@ -11,6 +11,7 @@ struct Vertex;
 struct Skeleton;
 
 struct aiMesh;
+struct aiScene;
 struct aiMaterial;
 struct aiNode;
 
@@ -33,5 +34,5 @@ private:
 	void LoadBones(Mesh& dst, const aiMesh* src, Skeleton& skeleton);
 	void LoadNodeHierarchy(const aiNode* node, int parentIndex, Skeleton& skeleton);
 
-	void LoadTexture(const wchar_t* filename, Mesh& dst, const aiMaterial* src);
+	void LoadTexture(const wchar_t* filename, Mesh& dst, const aiScene* scene, const aiMaterial* src);
 };

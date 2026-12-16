@@ -165,14 +165,31 @@ namespace Objects {
 		UINT slotStride)
 	{
 		auto device = g_Engine->Device();
-		for (size_t i = 0; i < m_meshes.size(); i++) {
-			auto texPath = ReplaceExtension(m_meshes[i].DiffuseMap, "tga");
-			auto mainTex = Texture2D::Get(texPath);
+		std::unordered_map<std::string, Texture2D*> embeddedCache;
 
-			if (!mainTex) {
-				DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, texPath.c_str());
-				continue;
+		for (size_t i = 0; i < m_meshes.size(); i++) {
+			Texture2D* mainTex = nullptr;
+			const auto& emb = m_meshes[i].EmbeddedDiffuse;
+
+			if (!emb.Data.empty() && emb.Height == 0) {
+				auto it = embeddedCache.find(emb.Key);
+				if (it != embeddedCache.end()) {
+					mainTex = it->second;
+				}
+				else {
+					mainTex = Texture2D::GetFromMemory(emb.Data.data(), emb.Data.size());
+					embeddedCache[emb.Key] = mainTex;
+				}
 			}
+			else if(!m_meshes[i].DiffuseMap.empty()) {
+				auto texPath = ReplaceExtension(m_meshes[i].DiffuseMap, "tga");
+				mainTex = Texture2D::Get(texPath);
+			}
+			else {
+				mainTex = Texture2D::GetWhite();
+			}
+
+			if (!mainTex) continue;
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
 			cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;

@@ -7,6 +7,9 @@
 #include <assimp/postprocess.h>
 #include <d3dx12.h>
 #include <filesystem>
+#include <fstream>
+#include <algorithm>
+#include <cwctype>
 
 #include <assimp/config.h>
 
@@ -139,8 +142,6 @@ bool AssimpLoader::Load(ImportSettings settings) {
 	auto inverseU = settings.inverseU;
 	auto inverseV = settings.inverseV;
 
-	auto path = ToUTF8(settings.filename);
-
 	Assimp::Importer importer;
 	int flag = 0;
 	flag |= aiProcess_Triangulate;
@@ -160,7 +161,31 @@ bool AssimpLoader::Load(ImportSettings settings) {
 	}
 
 	importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-	auto scene = importer.ReadFile(path.c_str(), flag);
+
+	std::wstring ext = fs::path(settings.filename).extension().wstring();
+	std::transform(ext.begin(), ext.end(), ext.begin(), ::towlower);
+
+	const aiScene* scene = nullptr;
+	std::vector<uint8_t> fileBytes; // Importerが参照するためスコープを維持
+
+	if (ext == L".vrm" || ext == L".glb") {
+		std::ifstream ifs(settings.filename, std::ios::binary | std::ios::ate);
+		if (!ifs) {
+			DebugLog("VRMファイルが開けません: %ls\n", settings.filename);
+			return false;
+		}
+		fileBytes.resize(static_cast<size_t>(ifs.tellg()));
+		ifs.seekg(0, std::ios::beg);
+		ifs.read(reinterpret_cast<char*>(fileBytes.data()), fileBytes.size());
+
+		// 拡張子ヒントに"glb"を指定することでglTF2ローダーを強制使用
+		scene = importer.ReadFileFromMemory(fileBytes.data(), fileBytes.size(), flag, "glb");
+	}
+	else {
+		auto path = ToUTF8(settings.filename);
+		scene = importer.ReadFile(path.c_str(), flag);
+	}
+
 
 	if (scene == nullptr) {
 		// もし読み込みエラーが出たら表示する
@@ -190,7 +215,7 @@ bool AssimpLoader::Load(ImportSettings settings) {
 
 		if (pMesh->mMaterialIndex < scene->mNumMaterials) {
 			const auto pMaterial = scene->mMaterials[pMesh->mMaterialIndex];
-			LoadTexture(settings.filename, meshes[i], pMaterial);
+			LoadTexture(settings.filename, meshes[i], scene, pMaterial);
 		}
 		else {
 			meshes[i].DiffuseMap.clear();
@@ -284,6 +309,7 @@ void AssimpLoader::LoadMesh(Mesh& dst, const aiMesh* src, bool inverseU, bool in
 	aiVector3D zero3D(0.0f, 0.0f, 0.0f);
 	aiColor4D zeroColor(0.0f, 0.0f, 0.0f, 0.0f);
 
+	dst.Name = src->mName.C_Str();
 	dst.Vertices.resize(src->mNumVertices);
 
 	for (auto i = 0u; i < src->mNumVertices; ++i) {
@@ -386,20 +412,46 @@ void AssimpLoader::LoadNodeHierarchy(const aiNode* node, int parentIndex, Skelet
 	}
 }
 
-void AssimpLoader::LoadTexture(const wchar_t* filename, Mesh& dst, const aiMaterial* src) {
-	if (src == nullptr) {
-		dst.DiffuseMap.clear();
+void AssimpLoader::LoadTexture(
+	const wchar_t* filename,
+	Mesh& dst,
+	const aiScene* scene,
+	const aiMaterial* src)
+{
+	dst.DiffuseMap.clear();
+	dst.EmbeddedDiffuse = {};
+	if (src == nullptr) return;
+
+	// マテリアル名を保存
+	dst.MaterialName = src->GetName().C_Str();
+
+	aiString path;
+	// glTF2 / VRMはBASE_COLORに入るケースが多いため優先チェックし、なければDIFFUSEをみる
+	bool hasTex = (src->GetTexture(aiTextureType_BASE_COLOR, 0, &path) == AI_SUCCESS)
+		|| (src->GetTexture(aiTextureType_DIFFUSE, 0, &path) == AI_SUCCESS);
+
+	if (!hasTex) return;
+
+	// 埋め込みテクスチャ判定("*0"などの形式をAssimpが解決する)
+	if (const aiTexture* embedded = scene->GetEmbeddedTexture(path.C_Str())) {
+		dst.EmbeddedDiffuse.Key = path.C_Str();
+		if (embedded->mHeight == 0) {
+			// 圧縮画像(PNG/JPEG)のバイト列。mWidthにバイトサイズが入っている
+			const auto* bytes = reinterpret_cast<const uint8_t*>(embedded->pcData);
+			dst.EmbeddedDiffuse.Data.assign(bytes, bytes + embedded->mWidth);
+		}
+		else {
+			// 非圧縮BGRA
+			dst.EmbeddedDiffuse.Width = embedded->mWidth;
+			dst.EmbeddedDiffuse.Height = embedded->mHeight;
+			const size_t byteSize = static_cast<size_t>(embedded->mWidth) * embedded->mHeight * 4;
+			const auto* bytes = reinterpret_cast<const uint8_t*>(embedded->pcData);
+			dst.EmbeddedDiffuse.Data.assign(bytes, bytes + byteSize);
+		}
 		return;
 	}
 
-	aiString path;
-	if (src->Get(AI_MATKEY_TEXTURE_DIFFUSE(0), path) == AI_SUCCESS) {
-		// テクスチャパスは相対パスで入っているのでファイルの場所とくっつける
-		auto dir = GetDirectoryPath(filename);
-		auto file = std::string(path.C_Str());
-		dst.DiffuseMap = dir + ToWideString(file);
-	}
-	else {
-		dst.DiffuseMap.clear();
-	}
+	// 外部ファイル参照
+	auto dir = GetDirectoryPath(filename);
+	dst.DiffuseMap = dir + ToWideString(std::string(path.C_Str()));
 }

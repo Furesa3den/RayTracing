@@ -10,16 +10,6 @@ struct EmbeddedTexture {
 	uint32_t Height = 0;
 };
 
-struct Mesh {
-	std::string Name; // メッシュ名
-	std::string MaterialName; // マテリアル名
-	std::vector<Vertex> Vertices;
-	std::vector<uint32_t> Indices;
-	std::wstring DiffuseMap; // 外部ファイルパス(FBX等)
-	EmbeddedTexture EmbeddedDiffuse; // 埋め込みテクスチャ(VRM/GLB用)
-	std::vector<VertexSkinData> SkinData;
-};
-
 struct Vertex {
 public:
 	DirectX::XMFLOAT3 Position; // 位置座標
@@ -42,8 +32,11 @@ struct alignas(256) Transform {
 };
 
 struct Mesh {
+	std::string Name; // メッシュ名
+	std::string MaterialName; // マテリアル名
 	std::vector<Vertex> Vertices; // 頂点データの配列
 	std::vector<uint32_t> Indices; // インデックスの配列
-	std::wstring DiffuseMap; // テクスチャのファイルパス
+	std::wstring DiffuseMap; // 外部ファイルパス(FBX等)
+	EmbeddedTexture EmbeddedDiffuse; // 埋め込みテクスチャ(VRM/GLB用)
 	std::vector<VertexSkinData> SkinData; // 頂点ごとのボーン番号・ウェイト
 };

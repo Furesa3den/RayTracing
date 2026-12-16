@@ -108,7 +108,7 @@ bool Texture2D::CreateFromScratchImage(ScratchImage& scratch){
 	if (FAILED(hr)) return false;
 
 	for (size_t item = 0; item < meta.arraySize; ++item){
-		for(size_t mip = 0; mip , meta.mipLevels; ++mip){
+		for(size_t mip = 0; mip < meta.mipLevels; ++mip){
 			const Image* img = scratch.GetImage(mip, item, 0);
 			if (!img)return false;
 
@@ -158,7 +158,7 @@ Texture2D* Texture2D::GetWhite() {
 }
 
 Texture2D* Texture2D::GetFromMemory(const uint8_t* data, size_t size){
-	if (!data || size == 0) return FetWhite();
+	if (!data || size == 0) return GetWhite();
 	auto tex = new Texture2D(data, size);
 	if(!tex->IsValid()){
 		delete tex;

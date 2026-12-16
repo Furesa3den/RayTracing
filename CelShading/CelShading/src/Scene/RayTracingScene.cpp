@@ -44,8 +44,13 @@ bool RayTracingScene::Init()
 	// ── モデルセットアップ ──────────────────────────────────────────────────────
 	m_totalMeshes = 0;
 
-	m_models[0] = new Objects::Models::Alicia();
-	//m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
+	m_models[0] = new Objects::Models::VRMModel(L"assets/models/Ikoma/IkomaMiru.vrm", true);
+	m_models[0]->SetScale(100.0f);
+	//m_models[0] = new Objects::Models::Alicia();
+	////m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
+	//m_meshBase[0] = m_totalMeshes;
+	//m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
+
 	m_meshBase[0] = m_totalMeshes;
 	m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
 
