@@ -468,10 +468,10 @@ void ClosestHit_Monitor(inout RayPayload payload,
     
     uint texW, texH;
     g_DiffuseTex.GetDimensions(texW, texH);
-    float ledMask = EvaluateMonitorLedMask(hit.UV, hit.Lod, float2(texW, texH));
+    float monitorMask = EvaluateMonitorMask(hit.UV, hit.Lod, float2(texW, texH), g_Time);
     
     // 1．テクスチャ色にemissiveを掛けて発光(暗い部分は光らず、明るい部分だけ光る)
-    float3 finalColor = surface.Albedo * (g_AmbientColor + surface.Material.emissive * ledMask);
+    float3 finalColor = surface.Albedo * (g_AmbientColor + surface.Material.emissive * monitorMask);
 
     // 2．カバーガラス表面の映り込み(不要ならマテリアル側でspecularScale=0にする)
     finalColor += EvaluateReflection(surface, payload.Depth);

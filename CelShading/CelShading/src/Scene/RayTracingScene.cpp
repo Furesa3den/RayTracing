@@ -219,6 +219,7 @@ void RayTracingScene::Update()
 	float deltaTime = std::chrono::duration<float>(now - m_prevTime).count();
 	m_prevTime = now;
 	if (deltaTime > 0.1f) deltaTime = 0.1f;
+	m_elapsedTime += deltaTime;
 
 	// モーション再生&スキニング
 	for (UINT m=0; m<kModelCount; ++m){
@@ -277,7 +278,7 @@ void RayTracingScene::Update()
 		cb->SpotLight[i] = m_spotLightCB[i];
 	}
 	cb->AmbientColor = { 0.012f, 0.012f, 0.015f };
-	cb->Padding = 0.0f;
+	cb->Time = m_elapsedTime;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -105,7 +105,7 @@ cbuffer RayTracingCB : register(b0)
     DirectionalLight g_DirLight;
     SpotLight g_spotLight[SPOT_LIGHT_COUNT];
     float3 g_AmbientColor;
-    float g_Padding;
+    float g_Time;
 };
 
 // ペイロード: ClosestHit / Miss が書き込む色
