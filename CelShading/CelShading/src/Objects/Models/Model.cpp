@@ -140,6 +140,24 @@ namespace Objects {
 		m_shaderTypes.resize(m_meshes.size(), ShaderType::Default);
 	}
 
+	Model::~Model()
+	{
+		for (auto* vb : m_vertexBuffers)
+		{
+			delete vb;
+		}
+
+		m_vertexBuffers.clear();
+
+		for (auto* ib : m_indexBuffers)
+		{
+			delete ib;
+		}
+		m_indexBuffers.clear();
+
+		m_textures.clear();
+	}
+
 #pragma region 読み込み
 
 	void Model::LoadMaterial(DescriptorHeap* descriptorHeap) {
@@ -166,6 +184,7 @@ namespace Objects {
 		UINT slotStride)
 	{
 		auto device = g_Engine->Device();
+		m_textures.clear();
 		std::unordered_map<std::string, Texture2D*> embeddedCache;
 
 		for (size_t i = 0; i < m_meshes.size(); i++) {
@@ -180,14 +199,17 @@ namespace Objects {
 				else {
 					mainTex = Texture2D::GetFromMemory(emb.Data.data(), emb.Data.size());
 					embeddedCache[emb.Key] = mainTex;
+					if (mainTex) m_textures.emplace_back(mainTex);
 				}
 			}
 			else if(!m_meshes[i].DiffuseMap.empty()) {
 				auto texPath = ReplaceExtension(m_meshes[i].DiffuseMap, "tga");
 				mainTex = Texture2D::Get(texPath);
+				if (mainTex) m_textures.emplace_back(mainTex);
 			}
 			else {
 				mainTex = Texture2D::GetWhite();
+				if (mainTex) m_textures.emplace_back(mainTex);
 			}
 
 			if (!mainTex) continue;

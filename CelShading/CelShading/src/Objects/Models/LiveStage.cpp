@@ -1,5 +1,6 @@
 #include "Objects/Models/LiveStage.h"
 
+#include "Core/App.h"
 #include "Core/Engine.h"
 #include "Graphics/Texture2D.h"
 
@@ -104,6 +105,12 @@ namespace Objects::Models
 		for (size_t i = 0; i < m_meshes.size(); i++)
 		{
 			auto mainTex = Texture2D::Get(kMeshConfig[i].texPath);
+			if (!mainTex)
+			{
+				DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, kMeshConfig[i].texPath);
+				continue;
+			}
+			m_textures.emplace_back(mainTex);
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
 			cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;

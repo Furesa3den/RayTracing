@@ -121,6 +121,7 @@ namespace Objects::Models
 				DebugLog("テクスチャ読み込み失敗: mesh[%zu] path=%ls\n", i, path);
 				continue;
 			}
+			m_textures.emplace_back(mainTex);
 
 			D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heap->GetCPUDescriptorHandleForHeapStart();
 			cpuHandle.ptr += (slotBegin + i * slotStride) * incrementSize;

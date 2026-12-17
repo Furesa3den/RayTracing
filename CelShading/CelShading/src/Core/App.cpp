@@ -108,16 +108,30 @@ void StartApp(const TCHAR* appName)
 
 	// 描画エンジンの初期化
 	g_Engine = new Engine();
-	if (!g_Engine->Init(g_hWnd, WINDOW_WIDTH, WINDOW_HEIGHT)) return;
+	if (g_Engine->Init(g_hWnd, WINDOW_WIDTH, WINDOW_HEIGHT))
+	{
+		// シーンの初期化
+		g_Scene = new RayTracingScene();
+		//g_Scene = new RasterScene();
 
-	// シーンの初期化
-	g_Scene = new RayTracingScene();
-	//g_Scene = new RasterScene();
-	if (!g_Scene->Init()) return;
+		if (g_Scene->Init())
+		{
+			// メイン処理ループ
+			MainLoop();
+		}
+	}
 
-	// メイン処理ループ
-	MainLoop();
+	// GPUがまだ参照しているリソースを壊さないよう先に完了待ち
+	if (g_Engine) g_Engine->WaitForGpu();
+
+	delete g_Scene;
+	g_Scene = nullptr;
 
 	// 終了処理(ImGui等の解放)
-	g_Engine->Shutdown();
+	if (g_Engine)
+	{
+		g_Engine->Shutdown();
+		delete g_Engine;
+		g_Engine = nullptr;
+	}
 }

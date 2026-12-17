@@ -139,13 +139,18 @@ Texture2D* Texture2D::Get(std::string path) {
 Texture2D* Texture2D::Get(std::wstring path) {
 	auto tex = new Texture2D(path);
 
-	if (!tex->IsValid()) return GetWhite(); // 読み込みに失敗したときは白単色テクスチャを返す
-
+	if (!tex->IsValid())
+	{
+		delete tex; // インスタンスを解放
+		return GetWhite(); // 読み込みに失敗したときは白単色テクスチャを返す
+	}
 	return tex;
 }
 
 Texture2D* Texture2D::GetWhite() {
-	ID3D12Resource* buff = GetDefaultResource(4, 4);
+	ComPtr<ID3D12Resource> buff;
+	buff.Attach(GetDefaultResource(4, 4));
+	if (!buff) return nullptr;
 
 	std::vector<unsigned char> data(4 * 4 * 4);
 	std::fill(data.begin(), data.end(), 0xff);
@@ -154,7 +159,7 @@ Texture2D* Texture2D::GetWhite() {
 
 	if (FAILED(hr)) return nullptr;
 
-	return new Texture2D(buff);
+	return new Texture2D(buff.Get());
 }
 
 Texture2D* Texture2D::GetFromMemory(const uint8_t* data, size_t size){

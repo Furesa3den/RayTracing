@@ -24,6 +24,7 @@ public:
 	void Shutdown(); // ImGui・リソースの終了処理
 
 	bool CheckDXRSupport(); // DXRサポート確認
+	void WaitForGpu(); // 描画完了を待つ処理
 
 	// コマンドを記録して即時実行し、GPUの完了まで待つ（初期化時のAS構築・リソース転送用）
 	// record には記録用のコマンドリストが渡される。成功したら true を返す。
@@ -110,7 +111,6 @@ private: // ExecuteImmediate 用（初回呼び出し時に生成する）
 private: // 描画ループで使用するもの
 	ID3D12Resource* m_currentRenderTarget = nullptr; // 現在のフレームのレンダーターゲットを一時的に保存しておく関数
 	void MoveToNextFrame(); // 次のバックバッファの準備完了だけを待つ(CPU-GPU並列実行)
-	void WaitForGpu(); // 描画完了を待つ処理
 
 private: // パフォーマンス計測・GUI用
 	static constexpr uint8_t kPerfToggleKey = VK_F1; // 表示切り替えキー

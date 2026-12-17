@@ -42,6 +42,8 @@ namespace Objects
 			UINT slotBegin,
 			UINT slotStride = 1); // メッシュ間のスロット間隔
 
+		virtual ~Model();
+
 		// このモデルの全メッシュ分のインスタンスデスクを書き込む
 		//   instanceDescs : シーン全体のインスタンス配列の先頭
 		//   meshBase      : このモデルの先頭メッシュの通し番号
@@ -79,6 +81,7 @@ namespace Objects
 		std::vector<VertexBuffer*> m_vertexBuffers;
 		std::vector<IndexBuffer*> m_indexBuffers;
 		std::vector<DescriptorHandle*> m_materialHandles;
+		std::vector<std::unique_ptr<Texture2D>> m_textures;
 		std::vector<MaterialParam> m_materialParams;
 		std::vector<ShaderType> m_shaderTypes;
 		Skeleton m_skeleton;

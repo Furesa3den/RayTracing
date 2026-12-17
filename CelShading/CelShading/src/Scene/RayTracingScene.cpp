@@ -33,6 +33,39 @@ ComPtr<ID3D12Resource> RayTracingScene::CreateBuffer(
 	return buf;
 }
 
+RayTracingScene::~RayTracingScene()
+{
+	// 永続マップしていたUpload/ReadbackバッファをUnmap
+	for (UINT f = 0; f < Engine::FRAME_BUFFER_COUNT; ++f)
+	{
+		if (m_instanceDescBuffer[f] && m_mappedInstanceDescs[f])
+		{
+			m_instanceDescBuffer[f]->Unmap(0, nullptr);
+			m_mappedInstanceDescs[f] = nullptr;
+		}
+		if (m_rayCountReadback[f] && m_mappedRayCountReadback[f])
+		{
+			m_rayCountReadback[f]->Unmap(0, nullptr);
+			m_mappedRayCountReadback[f] = nullptr;
+		}
+	}
+
+	for (UINT m = 0; m < kModelCount; ++m)
+	{
+		delete m_models[m];
+		m_models[m] = nullptr;
+	}
+
+	for (UINT i = 0; i < Engine::FRAME_BUFFER_COUNT; ++i)
+	{
+		delete m_rayTracingCB[i];
+		m_rayTracingCB[i] = nullptr;
+	}
+
+	delete m_camera;
+	m_camera = nullptr;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  Init
 // ─────────────────────────────────────────────────────────────────────────────
@@ -671,7 +704,7 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	{
 		D3D12_RESOURCE_BARRIER toCopyDst = CD3DX12_RESOURCE_BARRIER::Transition(
 			m_rayCountBuffer.Get(),
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_COMMON,
 			D3D12_RESOURCE_STATE_COPY_DEST);
 		cmd->ResourceBarrier(1, &toCopyDst);
 
@@ -738,11 +771,11 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 
 		cmd->CopyResource(m_rayCountReadback[currentIndex].Get(), m_rayCountBuffer.Get());
 
-		D3D12_RESOURCE_BARRIER toUav = CD3DX12_RESOURCE_BARRIER::Transition(
+		D3D12_RESOURCE_BARRIER toCommon = CD3DX12_RESOURCE_BARRIER::Transition(
 			m_rayCountBuffer.Get(),
 			D3D12_RESOURCE_STATE_COPY_SOURCE,
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-		cmd->ResourceBarrier(1, &toUav);
+			D3D12_RESOURCE_STATE_COMMON);
+		cmd->ResourceBarrier(1, &toCommon);
 
 		m_rayCountReady[currentIndex] = true;
 	}
@@ -883,7 +916,7 @@ bool RayTracingScene::CreateRayCountBuffers()
 	m_rayCountBuffer = CreateBuffer(
 		bufferSize,
 		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-		D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+		D3D12_RESOURCE_STATE_COMMON,
 		D3D12_HEAP_TYPE_DEFAULT);
 	if (!m_rayCountBuffer) { return false; }
 

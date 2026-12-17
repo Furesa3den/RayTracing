@@ -213,6 +213,12 @@ void Engine::EndRender() {
 void Engine::Shutdown() {
 	WaitForGpu(); // GPUが参照中のリソースを解放しないよう完了待ち
 	m_perfGui.Shutdown();
+
+	if (m_fenceEvent != nullptr)
+	{
+		CloseHandle(m_fenceEvent);
+		m_fenceEvent = nullptr;
+	}
 }
 
 bool Engine::CopyToRenderTarget(ID3D12Resource* src, D3D12_RESOURCE_STATES srcState) {

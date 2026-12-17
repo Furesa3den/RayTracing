@@ -53,6 +53,7 @@ struct alignas(256) RayTracingCB {
 // ─────────────────────────────────────────────────────────────────────────────
 class RayTracingScene : public Scene {
 public:
+	~RayTracingScene() override;
 	bool Init()   override;
 	void Update() override;
 	void Draw()   override;
