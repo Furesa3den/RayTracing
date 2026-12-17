@@ -26,11 +26,13 @@ namespace
 	const wchar_t* kHitGroupHairName = L"HitGroup_Hair";
 	const wchar_t* kHitGroupEyeName = L"HitGroup_Eye";
 	const wchar_t* kHitGroupClothName = L"HitGroup_Cloth";
+	const wchar_t* kHitGroupMonitorName = L"HitGroup_Monitor";
 	const wchar_t* kCHitName = L"ClosestHit";
 	const wchar_t* kCHitSkinName = L"ClosestHit_Skin";
 	const wchar_t* kCHitHairName = L"ClosestHit_Hair";
 	const wchar_t* kCHitEyeName = L"ClosestHit_Eye";
 	const wchar_t* kCHitClothName = L"ClosestHit_Cloth";
+	const wchar_t* kCHitMonitorName = L"ClosestHit_Monitor";
 
 	// コンパイル済みシェーダーのパス
 #ifdef _DEBUG
@@ -219,6 +221,7 @@ bool RayTracingPipeline::CreateStateObject()
 		{kCHitHairName, nullptr, D3D12_EXPORT_FLAG_NONE},
 		{kCHitEyeName, nullptr, D3D12_EXPORT_FLAG_NONE},
 		{kCHitClothName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{kCHitMonitorName, nullptr, D3D12_EXPORT_FLAG_NONE},
 	};
 
 	D3D12_DXIL_LIBRARY_DESC rgLib = {};
@@ -271,6 +274,12 @@ bool RayTracingPipeline::CreateStateObject()
 	hitGroupCloth.ClosestHitShaderImport = kCHitClothName;
 	subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupCloth });
 
+	D3D12_HIT_GROUP_DESC hitGroupMonitor = {};
+	hitGroupMonitor.HitGroupExport = kHitGroupMonitorName;
+	hitGroupMonitor.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
+	hitGroupMonitor.ClosestHitShaderImport = kCHitMonitorName;
+	subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupMonitor });
+
 	// ── シェーダーコンフィグ（ペイロード・バリセントリクスのサイズ） ────────
 	D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {};
 	shaderConfig.MaxPayloadSizeInBytes = sizeof(float) * 4 + sizeof(uint32_t) + sizeof(float);
@@ -297,6 +306,7 @@ bool RayTracingPipeline::CreateStateObject()
 		kHitGroupHairName,
 		kHitGroupEyeName,
 		kHitGroupClothName,
+		kHitGroupMonitorName,
 	};
 	D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION localAssoc = {};
 	localAssoc.pSubobjectToAssociate = &subObjects.back(); // 直前のローカルRS
@@ -554,6 +564,7 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupHairName),
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupEyeName),
 			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupClothName),
+			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupMonitorName),
 		};
 
 		for (void* id : shaderIds)

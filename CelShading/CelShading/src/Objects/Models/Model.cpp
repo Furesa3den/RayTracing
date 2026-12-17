@@ -102,8 +102,9 @@ namespace Objects {
 				mn[1] = (std::min)(mn[1], v.Position.y); mx[1] = (std::max)(mx[1], v.Position.y);
 				mn[2] = (std::min)(mn[2], v.Position.z); mx[2] = (std::max)(mx[2], v.Position.z);
 			}
-			DebugLog("mesh[%zu] verts=%zu tris=%zu tex=%ls bounds=(%.1f,%.1f,%.1f)-(%.1f,%.1f,%.1f)\n",
-				i, m.Vertices.size(), m.Indices.size() / 3, m.DiffuseMap.c_str(),
+			DebugLog("mesh[%zu] verts=%zu tris=%zu tex=%ls%s bounds=(%.1f,%.1f,%.1f)-(%.1f,%.1f,%.1f)\n",
+				i, m.Vertices.size(), m.Indices.size() / 3,
+				m.DiffuseMap.c_str(), m.EmbeddedDiffuse.Key.c_str(),
 				mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]);
 		}
 #endif

@@ -366,6 +366,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </None>
+    <None Include="assets\shaders\Monitor.hlsli" />
     <None Include="assets\shaders\RayGen.hlsl" />
     <None Include="assets\shaders\Miss.hlsl" />
     <None Include="assets\shaders\ClosestHit.hlsl" />

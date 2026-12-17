@@ -48,6 +48,7 @@ bool RayTracingScene::Init()
 
 	//m_models[0] = new Objects::Models::VRMModel(L"assets/models/Ikoma/IkomaMiru.vrm", true);
 	//m_models[0]->SetScale(100.0f);
+	//m_models[0]->SetRotDeg(0.0f, 180.0f, 0.0f);
 	m_models[0] = new Objects::Models::Alicia();
 	//m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
 	m_meshBase[0] = m_totalMeshes;

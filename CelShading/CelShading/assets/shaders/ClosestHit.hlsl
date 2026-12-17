@@ -7,6 +7,7 @@
 
 #include "Lighting.hlsli"
 #include "Fog.hlsli"
+#include "Monitor.hlsli"
 
 // ── 診断用の表示切り替え ─────────────────────────────────────────────────────
 //   0: 通常表示
@@ -201,7 +202,8 @@ void FinalizeHitPayload(float3 color, float3 worldPos, inout RayPayload payload)
 bool BeginPrimaryHit(
     BuiltInTriangleIntersectionAttributes attr,
     inout RayPayload payload,
-    out HitSurface hit)
+    out HitSurface hit,
+    bool modulateEmissive = false)
 {
     bool isPrimary = (payload.Depth == 0u);
     hit = FetchHitSurface(attr, isPrimary);
@@ -210,7 +212,10 @@ bool BeginPrimaryHit(
     // シャドウレイは撃たない
     if (!isPrimary)
     {
-        float3 reflColor = hit.Albedo * g_AmbientColor + g_Material.emissive;
+        float3 emissive = modulateEmissive
+            ? (hit.Albedo * g_Material.emissive)
+            : g_Material.emissive;        
+        float3 reflColor = hit.Albedo * g_AmbientColor + emissive;
         FinalizeHitPayload(reflColor, hit.WorldPos, payload);
         return false;
     }
@@ -448,4 +453,28 @@ void ClosestHit_Cloth(inout RayPayload payload,
     
     FinalizeHitPayload(finalColor, hit.WorldPos, payload);
 
+}
+
+[shader("closesthit")]
+void ClosestHit_Monitor(inout RayPayload payload,
+                in BuiltInTriangleIntersectionAttributes attr)
+{
+    HitSurface hit;
+    if (!BeginPrimaryHit(attr, payload, hit))
+        return;
+    
+    // ── ライティング計算 ───────────────────────────────────────────────
+    SurfaceInfo surface = MakeSurfaceInfo(hit);
+    
+    uint texW, texH;
+    g_DiffuseTex.GetDimensions(texW, texH);
+    float ledMask = EvaluateMonitorLedMask(hit.UV, hit.Lod, float2(texW, texH));
+    
+    // 1．テクスチャ色にemissiveを掛けて発光(暗い部分は光らず、明るい部分だけ光る)
+    float3 finalColor = surface.Albedo * (g_AmbientColor + surface.Material.emissive * ledMask);
+
+    // 2．カバーガラス表面の映り込み(不要ならマテリアル側でspecularScale=0にする)
+    finalColor += EvaluateReflection(surface, payload.Depth);
+    
+    FinalizeHitPayload(finalColor, hit.WorldPos, payload);    
 }
