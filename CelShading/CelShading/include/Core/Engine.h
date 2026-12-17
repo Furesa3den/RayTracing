@@ -1,29 +1,20 @@
 #pragma once
-#include <array>
-#include <chrono>
-#include <cfloat>
 #include <functional>
 #include <d3d12.h>
 #include <dxgi.h>
 #include <dxgi1_5.h>
 #include "Core/ComPtr.h"
 #include "Core/Input.h"
+#include "Core/Tools/PerformanceGUI.h"
 
 #pragma comment(lib, "d3d12.lib") // d3d12ライブラリをリンクする
 #pragma comment (lib, "dxgi.lib") // dxgiライブラリをリンクする
-#pragma comment(lib, "psapi.lib")
+
+using namespace Tools;
 
 class Engine {
 public:
 	enum { FRAME_BUFFER_COUNT = 2 }; // ダブルバッファリングするので2
-
-	struct RayStats {
-		uint32_t primary = 0; // プライマリレイ
-		uint32_t reflect = 0; // 鏡面反射レイ
-		uint32_t shadow  = 0; // ライティング用シャドウレイ
-		uint32_t volFog  = 0; // ボリュームフォグ用シャドウレイ
-		bool valid       = false;
-	};
 
 public:
 	bool Init(HWND hwnd, UINT windowWidth, UINT windowHeight); // エンジン初期化
@@ -59,7 +50,7 @@ public:
 	void ToggleVSync();
 	bool IsVSyncEnabled() const;
 
-	void SetRayStats(const RayStats& stats);
+	void SetRayStats(const PerformanceGUI::RayStats& stats);
 
 public: // 外からアクセスしたいのでGetterとして公開するもの
 	ID3D12Device6* Device();
@@ -122,45 +113,8 @@ private: // 描画ループで使用するもの
 	void WaitForGpu(); // 描画完了を待つ処理
 
 private: // パフォーマンス計測・GUI用
-	static constexpr uint8_t kPerfToggleKey			= VK_F1; // 表示切り替えキー
-	static constexpr size_t kPerfHistoryCount		= 120; // グラフに保持するフレーム数
-	static constexpr double kPerfDisplayUpdateSec	= 0.5; // FPS・FrameTimeの表示更新間隔(秒)
-	static constexpr double kPerfMemUpdateSec		= 0.5; // メモリ情報更新間隔(秒)
-	static constexpr double kPerfWindowWidth		= 340.0f; // GUIウィンドウの固定横幅(px)
-
-	struct PerfStats {
-		float fps				= 0.0f;
-		float frameTimeMs		= 0.0f;
-		float minFrameTimeMs	= 0.0f;
-		float maxFrameTimeMs	= 0.0f;
-		float ramWorkingMB		= 0.0f; // CPU 物理メモリ(Working Set)
-		float ramPrivateMB		= 0.0f; // CPU 専有メモリ(Private Usage)
-		float vramUsageMB		= 0.0f; // GPU VRAM 使用量
-		float vramBudgetMB		= 0.0f; // GPU VRAM 割り当て上限
-
-		std::array<float, kPerfHistoryCount> frameTimeHistory = {};
-		size_t historyOffset = 0;
-	};
-
-	bool InitPerformanceGUI();
-	void ShutdownPerformanceGUI();
-	void UpdatePerformanceMetrics();
-
-	bool m_showPerfGui = true; // 起動時は表示状態
-	bool m_perfTimerValid = false;
-	bool m_imguiReady = false;
-
-	std::chrono::steady_clock::time_point m_prevFrameTime{};
-	double m_memUpdateAccumSec = kPerfMemUpdateSec; // 初回フレームで即計測する
-	PerfStats m_perfStats{};
-	RayStats m_rayStats{};
-	double m_perfAccumSec = 0.0; // 集計中の経過時間(秒)
-	uint32_t m_perfAccumFrames = 0; // 集計中のフレーム数
-	float m_perfPeriodMinMs = FLT_MAX; // 集計期間内の最小FrameTime
-	float m_perfPeriodMaxMs = 0.0f; // 集計期間内の最大FrameTime
-
-	ComPtr<IDXGIAdapter3> m_pAdapter = nullptr; // VRAM 計測用
-	ComPtr<ID3D12DescriptorHeap> m_pImGuiSrvHeap = nullptr; // ImGuiフォント用SRVヒープ
+	static constexpr uint8_t kPerfToggleKey = VK_F1; // 表示切り替えキー
+	Tools::PerformanceGUI m_perfGui;
 
 private: // Vsync切り替え用
 	static constexpr uint8_t kVSyncToggleKey = VK_F2; // VSync切り替えキー

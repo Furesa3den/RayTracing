@@ -30,7 +30,7 @@ namespace Objects::Models
 		};
 
 		constexpr MaterialParam kMatScreen = {
-			.emissive = {0.2f, 0.3f, 0.0f},
+			.emissive = {0.2f, 0.2f, 0.2f},
 			.roughness = 0.15f,
 			.metallic = 0.3f,
 			.specularScale = 0.1f,

@@ -1,6 +1,7 @@
 #include "Scene/RayTracingScene.h"
 #include "Core/App.h"
 #include "Core/Math.h"
+#include "Core/Tools/PerformanceGUI.h"
 #include "Objects/AssimpLoader.h"
 #include <d3dx12.h>
 #include <DirectXMath.h>
@@ -9,6 +10,7 @@
 
 
 using namespace DirectX;
+using namespace Tools;
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -44,15 +46,13 @@ bool RayTracingScene::Init()
 	// ── モデルセットアップ ──────────────────────────────────────────────────────
 	m_totalMeshes = 0;
 
-	m_models[0] = new Objects::Models::VRMModel(L"assets/models/Ikoma/IkomaMiru.vrm", true);
-	m_models[0]->SetScale(100.0f);
-	//m_models[0] = new Objects::Models::Alicia();
-	////m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
-	//m_meshBase[0] = m_totalMeshes;
-	//m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
-
+	//m_models[0] = new Objects::Models::VRMModel(L"assets/models/Ikoma/IkomaMiru.vrm", true);
+	//m_models[0]->SetScale(100.0f);
+	m_models[0] = new Objects::Models::Alicia();
+	//m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
 	m_meshBase[0] = m_totalMeshes;
 	m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
+
 
 	m_models[1] = new Objects::Models::LiveStage();
 	m_models[1]->SetScale(100.0f);
@@ -926,7 +926,7 @@ void RayTracingScene::ReadbackRayStats(UINT currentIndex)
 
 	// MoveToNextFrame() により、このスロットの前フレーム GPU 完了は保証済み
 	const uint32_t* counts = m_mappedRayCountReadback[currentIndex];
-	Engine::RayStats stats = {};
+	PerformanceGUI::RayStats stats = {};
 	stats.primary = counts[0];
 	stats.reflect = counts[1];
 	stats.shadow = counts[2];
