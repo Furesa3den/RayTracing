@@ -256,7 +256,7 @@ float3 EvaluateSpotLight_Skin(
     }
     
     // 強いカラーライト下でも肌の血色が極端に崩れないよう再度をやや馴染ませる
-    float lightLuma = dot(light.Color, float3(0.2126f, 0.7152f, 0.0722f));
+    float lightLuma = ComputeLuminance(light.Color);
     float3 skinLightColor = lerp(lightLuma.xxx, light.Color, SKIN_LIGHT_COLOR_BLEND);
     
     return (diffuse + specular) * skinLightColor * (light.Intensity * s.Atten);
@@ -336,7 +336,7 @@ float3 EvaluateSpotLight_Eye(
     if (!TrySampleSpotLight(surface.WorldPos, light, s))
         return 0.0f.xxx;
     
-    float lightLuma = dot(light.Color, float3(0.2126f, 0.7152f, 0.0722f));
+    float lightLuma = ComputeLuminance(light.Color);
     float3 eyeLightColor = lerp(lightLuma.xxx, light.Color, EYE_LIGHT_COLOR_BLEND);
     
     float rawNdotL = dot(surface.Normal, s.L);
