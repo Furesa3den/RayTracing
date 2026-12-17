@@ -159,7 +159,8 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomExtractCS.cso" "$(ProjectDir)assets\shaders\BloomExtractCS.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"</Command>
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\SkinningCS.cso" "$(ProjectDir)assets\shaders\SkinningCS.hlsl"</Command>
       <Message>Copying DLLs and compiling DXR shaders...</Message>
     </PostBuildEvent>
     <Manifest>
@@ -214,7 +215,8 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T lib_6_3 -Zi -Fo "$(OutDir)Shaders\ClosestHit.cso" "$(ProjectDir)assets\shaders\ClosestHit.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\CompositeVolFogCS.cso" "$(ProjectDir)assets\shaders\CompositeVolFogCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomExtractCS.cso" "$(ProjectDir)assets\shaders\BloomExtractCS.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"</Command>
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\SkinningCS.cso" "$(ProjectDir)assets\shaders\SkinningCS.hlsl"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -294,6 +296,16 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ResourceCompile Include="CelShading.rc" />
   </ItemGroup>
   <ItemGroup>
+    <FxCompile Include="assets\shaders\SkinningCS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">4.0</ShaderModel>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">4.0</ShaderModel>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">4.0</ShaderModel>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">4.0</ShaderModel>
+    </FxCompile>
     <None Include="assets\shaders\CompositeVolFogCS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Compute</ShaderType>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">4.0</ShaderModel>

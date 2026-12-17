@@ -233,6 +233,7 @@
   <ItemGroup>
     <FxCompile Include="assets\shaders\SimpleVS.hlsl" />
     <FxCompile Include="assets\shaders\SimplePS.hlsl" />
+    <FxCompile Include="assets\shaders\SkinningCS.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\shaders\RayGen.hlsl" />

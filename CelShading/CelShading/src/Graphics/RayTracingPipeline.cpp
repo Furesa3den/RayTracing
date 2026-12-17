@@ -46,6 +46,7 @@ namespace
 	const wchar_t* kCompositeVolFogCso = SHADER_DIR L"CompositeVolFogCS.cso";
 	const wchar_t* kMissCso			   = SHADER_DIR L"Miss.cso";
 	const wchar_t* kClosestHitCso	   = SHADER_DIR L"ClosestHit.cso";
+	const wchar_t* kSkinningCso        = SHADER_DIR L"SkinningCS.cso";
 
 	constexpr UINT64 AlignUp(UINT64 val, UINT64 align)
 	{
@@ -74,6 +75,7 @@ bool RayTracingPipeline::Init()
 	if (!CreateStateObject()) return false;
 	if (!CreateBloomPipeline()) return false;
 	if (!CreateCompositePipeline()) return false;
+	if (!CreateSkinningPipeline()) return false;
 
 	return true;
 }
@@ -492,6 +494,68 @@ bool RayTracingPipeline::CreateCompositePipeline(){
 	return true;
 }
 
+bool RayTracingPipeline::CreateSkinningPipeline() {
+	// 0: Root SRV (t0) バインドポーズ頂点
+	// 1: Root SRV (t1) スキンデータ
+	// 2: Root SRV (t2) ボーン行列
+	// 3: Root UAV (u0) 出力頂点
+	// 4: Root Constants (b0) VertexCount, BoneCount
+	CD3DX12_ROOT_PARAMETER params[5] = {};
+	params[0].InitAsShaderResourceView(0, 0);
+	params[1].InitAsShaderResourceView(1, 0);
+	params[2].InitAsShaderResourceView(2, 0);
+	params[3].InitAsShaderResourceView(0, 0);
+	params[4].InitAsConstants(2, 0, 0);
+
+	D3D12_ROOT_SIGNATURE_DESC desc = {};
+	desc.NumParameters = _countof(params);
+	desc.pParameters = params;
+	desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+
+	ComPtr<ID3DBlob> sigBlob, errBlob;
+	HRESULT hr = D3D12SerializeRootSignature(
+		&desc,
+		D3D_ROOT_SIGNATURE_VERSION_1_0,
+		sigBlob.GetAddressOf(),
+		errBlob.GetAddressOf()
+	);
+	if (FAILED(hr)) {
+		DebugLog("スキニング用ルートシグネチャのシリアライズに失敗\n");
+		return false;
+	}
+
+	hr = g_Engine->Device()->CreateRootSignature(
+		0,
+		sigBlob->GetBufferPointer(),
+		sigBlob->GetBufferSize(),
+		IID_PPV_ARGS(m_skinningRootSignature.GetAddressOf())
+	);
+	if (FAILED(hr)) {
+		DebugLog("スキニング用ルートシグネチャの生成に失敗\n");
+		return false;
+	}
+
+	std::vector<uint8_t> csBytes;
+	if (!LoadCsoFile(kSkinningCso, csBytes) || csBytes.empty()) {
+		DebugLog("SkinningCS.csoの読み込みに失敗\n");
+		return false;
+	}
+
+	D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc = {};
+	psoDesc.pRootSignature = m_skinningRootSignature.Get();
+	psoDesc.CS = { csBytes.data(), csBytes.size() };
+
+	hr = g_Engine->Device()->CreateComputePipelineState(
+		&psoDesc, IID_PPV_ARGS(m_skinningPSO.GetAddressOf()));
+
+	if (FAILED(hr)) {
+		DebugLog("スキニング用ComputePSOの生成に失敗(hr=0x%08X)\n", static_cast<unsigned>(hr));
+		return false;
+	}
+
+	return true;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  シェーダーテーブル生成
 // ─────────────────────────────────────────────────────────────────────────────
@@ -651,7 +715,8 @@ bool RayTracingPipeline::IsValid() const {
 	return m_rtStateObject != nullptr
 		&& m_bloomExtractPSO != nullptr
 		&& m_bloomBlurPSO != nullptr
-		&& m_compositePSO != nullptr;
+		&& m_compositePSO != nullptr
+		&& m_skinningPSO != nullptr;
 }
 
 ID3D12RootSignature* RayTracingPipeline::GetGlobalRootSignature() const { return m_globalRootSignature.Get(); }
@@ -667,3 +732,7 @@ ID3D12PipelineState* RayTracingPipeline::GetBloomBlurPSO() const { return m_bloo
 ID3D12RootSignature* RayTracingPipeline::GetCompositeRootSignature() const { return m_compositeRootSignature.Get(); }
 
 ID3D12PipelineState* RayTracingPipeline::GetCompositePSO() const { return m_compositePSO.Get(); }
+
+ID3D12RootSignature* RayTracingPipeline::GetSkinningRootSignature() const { return m_skinningRootSignature.Get(); }
+
+ID3D12PipelineState* RayTracingPipeline::GetSkinningPSO() const { return m_skinningPSO.Get(); }

@@ -39,12 +39,15 @@ public:
 	ID3D12PipelineState* GetBloomBlurPSO() const;
 	ID3D12RootSignature* GetCompositeRootSignature() const;
 	ID3D12PipelineState* GetCompositePSO() const;
+	ID3D12RootSignature* GetSkinningRootSignature() const;
+	ID3D12PipelineState* GetSkinningPSO() const;
 
 private:
 	bool CreateRootSignature();
 	bool CreateStateObject();
 	bool CreateBloomPipeline();
 	bool CreateCompositePipeline();
+	bool CreateSkinningPipeline();
 
 	static ComPtr<ID3D12Resource> CreateUploadBuffer(UINT64 size);
 
@@ -59,6 +62,8 @@ private:
 	ComPtr<ID3D12PipelineState> m_bloomBlurPSO;
 	ComPtr<ID3D12RootSignature> m_compositeRootSignature;
 	ComPtr<ID3D12PipelineState> m_compositePSO;
+	ComPtr<ID3D12RootSignature> m_skinningRootSignature;
+	ComPtr<ID3D12PipelineState> m_skinningPSO;
 
 	// シェーダーテーブル(SBT)
 	ComPtr<ID3D12Resource> m_rayGenTable;
