@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <Windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
@@ -87,6 +88,7 @@ namespace Tools{
 		};
 
 		void UpdateMetrics();
+		void QueryHardwareInfo(ID3D12Device* device);
 
 	private:
 		HWND m_hWnd = nullptr;
@@ -103,6 +105,12 @@ namespace Tools{
 
 		PerfStats m_perfStats{};
 		RayStats m_rayStats{};
+
+		std::string m_cpuName = "Unknown";
+		uint32_t m_cpuPhysicalCores = 0;
+		uint32_t m_cpuLogicalThreads = 0;
+		std::string m_gpuName = "Unknown";
+		std::string m_dxrTierName = "Unknown";
 
 		ComPtr<IDXGIAdapter3> m_pAdapter = nullptr;
 		ComPtr<ID3D12DescriptorHeap> m_pSrvHeap = nullptr;

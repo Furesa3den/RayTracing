@@ -1,4 +1,7 @@
 #include "Core/Tools/PerformanceGUI.h"
+#include <cstring>
+#include <intrin.h>
+#include <vector>
 #include <psapi.h>
 #include "imgui.h"
 #include "imgui_impl_win32.h"
@@ -19,6 +22,9 @@ namespace Tools {
 			const LUID luid = desc.device->GetAdapterLuid();
 			factory->EnumAdapterByLuid(luid, IID_PPV_ARGS(m_pAdapter.ReleaseAndGetAddressOf()));
 		}
+
+		// CPU/GPUの型名を取得してキャッシュ
+		QueryHardwareInfo(desc.device);
 
 		// 2．ImGui専用SRVディスクリプタヒープを作成
 		D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
@@ -235,21 +241,30 @@ namespace Tools {
 			ImGui::Separator();
 
 			// 描画環境情報
-			ImGui::Text("Resolution : %ux%u", desc.width, desc.height);
-
-			bool vsync = desc.vsyncEnabled;
-			if (ImGui::Checkbox("VSync [F2]", &vsync))
-			{
-				if (desc.onVSyncChanged)
-				{
-					desc.onVSyncChanged(vsync);
+			if(ImGui::CollapsingHeader("Environment")){
+				ImGui::TextWrapped("CPU : %s", m_cpuName.c_str());
+				if(m_cpuPhysicalCores > 0){
+					ImGui::Text("  Cores / Threads: %uC / %uT",
+						m_cpuPhysicalCores, m_cpuLogicalThreads);
 				}
-			}
+				ImGui::TextWrapped("GPU : %s", m_gpuName.c_str());
+				ImGui::Text("  DXR Support: %s", m_dxrTierName.c_str());
+				ImGui::Text("Resolution : %ux%u", desc.width, desc.height);
 
-			if (!desc.vsyncEnabled && !desc.tearingSupported)
-			{
-				ImGui::SameLine();
-				ImGui::TextDisabled("(Tearing N/A)");
+				bool vsync = desc.vsyncEnabled;
+				if (ImGui::Checkbox("VSync [F2]", &vsync))
+				{
+					if (desc.onVSyncChanged)
+					{
+						desc.onVSyncChanged(vsync);
+					}
+				}
+
+				if (!desc.vsyncEnabled && !desc.tearingSupported)
+				{
+					ImGui::SameLine();
+					ImGui::TextDisabled("(Tearing N/A)");
+				}
 			}
 		}
 		ImGui::End();
@@ -265,6 +280,99 @@ namespace Tools {
 		desc.commandList->SetDescriptorHeaps(1, heaps);
 
 		ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), desc.commandList);
+	}
+
+	void PerformanceGUI::QueryHardwareInfo(ID3D12Device* device){
+		// ── CPU 型名の取得（CPUID 拡張ブランド文字列） ────────────────────
+		m_cpuName = "Unknown";
+		int cpuInfo[4] = {};
+		__cpuid(cpuInfo, static_cast<int>(0x80000000));
+		const unsigned int maxExtId = static_cast<unsigned int>(cpuInfo[0]);
+
+		if(maxExtId >= 0x80000004){
+			char brand[49] = {};
+			for(unsigned int i = 0; i<3; ++i){
+				__cpuid(cpuInfo, static_cast<int>(0x80000002 + i));
+				std::memcpy(brand + i * 16, cpuInfo, sizeof(cpuInfo));
+			}
+
+			std::string name(brand);
+			const size_t first = name.find_first_not_of(" \t");
+			const size_t last = name.find_last_not_of(" \t");
+			if (first != std::string::npos) m_cpuName = name.substr(first, last - first + 1);
+		}
+
+		// ── CPU 物理コア数 / 論理スレッド数の取得 ──────────────────────
+		m_cpuPhysicalCores = 0;
+		m_cpuLogicalThreads = 0;
+		DWORD bufLen = 0;
+		GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &bufLen);
+		if(GetLastError() == ERROR_INSUFFICIENT_BUFFER && bufLen > 0){
+			std::vector<uint8_t> buffer(bufLen);
+			if(GetLogicalProcessorInformationEx(
+				RelationProcessorCore,
+				reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buffer.data()),
+				&bufLen))
+			{
+				size_t offset = 0;
+				while (offset< bufLen) {
+					const auto* info =
+						reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data() + offset);
+					if(info->Relationship == RelationProcessorCore){
+						m_cpuPhysicalCores++;
+						for(WORD g = 0; g<info->Processor.GroupCount; ++g){
+							KAFFINITY mask = info->Processor.GroupMask[g].Mask;
+							while(mask != 0){
+								m_cpuLogicalThreads += static_cast<uint32_t>(mask & 1);
+								mask >>= 1;
+							}
+						}
+					}
+					offset += info->Size;
+				}
+			}
+		}
+
+		// ── GPU 型名の取得（DXGI Adapter Description → UTF-8） ───────────────
+		m_gpuName = "Unknown";
+		if(m_pAdapter){
+			DXGI_ADAPTER_DESC1 adapterDesc = {};
+			if(SUCCEEDED(m_pAdapter->GetDesc1(&adapterDesc))){
+				const int len = WideCharToMultiByte(
+					CP_UTF8, 0, adapterDesc.Description, -1, nullptr, 0, nullptr, nullptr);
+				if(len >1){
+					m_gpuName.resize(static_cast<size_t>(len - 1));
+					WideCharToMultiByte(
+						CP_UTF8, 0, adapterDesc.Description, -1, m_gpuName.data(), len, nullptr, nullptr);
+				}
+			}
+		}
+
+		// ── DXR Tier の取得 ──────────────────────────────────
+		m_dxrTierName = "Unknown";
+		if(device){
+			D3D12_FEATURE_DATA_D3D12_OPTIONS5 opts5 = {};
+			if(SUCCEEDED(device->CheckFeatureSupport(
+				D3D12_FEATURE_D3D12_OPTIONS5, &opts5, sizeof(opts5))))
+			{
+				switch (opts5.RaytracingTier){
+				case D3D12_RAYTRACING_TIER_NOT_SUPPORTED:
+					m_dxrTierName = "Not Supported";
+					break;
+				case D3D12_RAYTRACING_TIER_1_0:
+					m_dxrTierName = "Tier 1.0";
+					break;
+				case D3D12_RAYTRACING_TIER_1_1:
+					m_dxrTierName = "Tier 1.1";
+					break;
+				default:
+					m_dxrTierName = "Tier 1.1+ ("
+						+ std::to_string(static_cast<int>(opts5.RaytracingTier))
+						+ ")";
+					break;
+				}
+			}
+		}
 	}
 
 	void PerformanceGUI::Toggle()
