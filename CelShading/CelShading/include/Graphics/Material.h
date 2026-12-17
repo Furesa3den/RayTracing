@@ -10,6 +10,7 @@ enum class ShaderType : uint32_t
 	Hair, // 髪専用
 	Eye, // 目専用
 	Cloth, // 服専用
+	Monitor, // モニター専用
 	Count
 };
 

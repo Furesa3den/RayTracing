@@ -30,10 +30,10 @@ namespace Objects::Models
 		};
 
 		constexpr MaterialParam kMatScreen = {
-			.emissive = {0.2f, 0.2f, 0.2f},
+			.emissive = {1.2f, 1.2f, 1.2f},
 			.roughness = 0.15f,
-			.metallic = 0.3f,
-			.specularScale = 0.1f,
+			.metallic = 0.0f,
+			.specularScale = 0.15f,
 			.sheen = 0.0f,
 			.wrap = 0.0f,
 			.sheenColor = {0.0f, 0.0f, 0.0f},
@@ -52,7 +52,7 @@ namespace Objects::Models
 		};
 
 		constexpr MaterialParam kMatStageLight = {
-			.emissive = {0.0f, 1.0f, 1.0f},
+			.emissive = {0.0f, 1.3f, 1.3f},
 			.roughness = 0.15f,
 			.metallic = 0.3f,
 			.specularScale = 0.1f,
@@ -64,10 +64,10 @@ namespace Objects::Models
 
 		constexpr MeshConfig kMeshConfig[] = {
 			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageMain},
-			{L"assets/models/LiveStage/Texture/Tex_C01_ScreenBack.jpg", kMatScreen},
-			{L"assets/models/LiveStage/Texture/Tex_C03_ScreenFront02.jpg", kMatScreen},
-			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen},
-			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen},
+			{L"assets/models/LiveStage/Texture/Tex_C01_ScreenBack.jpg", kMatScreen, ShaderType::Monitor},
+			{L"assets/models/LiveStage/Texture/Tex_C03_ScreenFront02.jpg", kMatScreen, ShaderType::Monitor},
+			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen, ShaderType::Monitor},
+			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen, ShaderType::Monitor},
 			{L"assets/models/LiveStage/Texture/Tex_B_StickLight.jpg", kMatStickLight},
 			{L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatSticker},
 			{L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatSticker},

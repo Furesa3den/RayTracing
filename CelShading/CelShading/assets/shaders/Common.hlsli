@@ -2,30 +2,31 @@
 #define COMMON_HLSLI
 
 // 数学定数
-static const float PI = 3.14159265f;
+static const float PI     = 3.14159265f;
 static const float TWO_PI = 6.28318530f;
 
 // 汎用計算・安全ガード用定数
-static const float EPSILON = 1e-6f; // ゼロベクトル判定などの微小値
-static const float TINY_EPSILON = 1e-20f; // 面積計算・log2用の極小ガード値
-static const float POW_MIN_EPSILON = 1e-4f; // pow(0)によるNaN防止の下限値
-static const float UP_AXIS_THRESHOLD = 0.99f; // 接線フォールバック時の法線Y軸判定
-static const float GRAZING_COS_MIN = 0.05f; // 浅い角度での除算発散を防ぐcos下限値
+static const float EPSILON              = 1e-6f; // ゼロベクトル判定などの微小値
+static const float TINY_EPSILON         = 1e-20f; // 面積計算・log2用の極小ガード値
+static const float POW_MIN_EPSILON      = 1e-4f; // pow(0)によるNaN防止の下限値
+static const float UP_AXIS_THRESHOLD    = 0.99f; // 接線フォールバック時の法線Y軸判定
+static const float GRAZING_COS_MIN      = 0.05f; // 浅い角度での除算発散を防ぐcos下限値
+static const float3 REC709_LUMA_WEIGHTS = float3(0.2126f, 0.7152f, 0.0722f); // 相対輝度を計算する重み係数
 
 // レイトレーシング共通設定定数
 static const float RAY_TMIN = 0.001f; // レイの最小判定距離
 static const float RAY_TMAX = 10000.0f; // レイの最大判定距離
-static const uint INSTANCE_MASK_ALL = 0xFFu; // 全インスタンスをヒット対象にするマスク
+static const uint INSTANCE_MASK_ALL   = 0xFFu; // 全インスタンスをヒット対象にするマスク
 static const uint RAY_CONTRIB_PRIMARY = 0u; // 通常レイのHitGroupオフセット
-static const uint RAY_CONTRIB_SHADOW = 0u; // シャドウレイのHitGroupオフセット
+static const uint RAY_CONTRIB_SHADOW  = 0u; // シャドウレイのHitGroupオフセット
 static const uint GEOM_STRIDE_PRIMARY = 0u; // 通常レイのジオメトリ単位ストライド
-static const uint GEOM_STRIDE_SHADOW = 0u; // シャドウレイのストライド(ClosestHitスキップ)
-static const uint MISS_INDEX_PRIMARY = 0u; // 通常レイ用Missシェーダー番号
-static const uint MISS_INDEX_SHADOW = 1u; // シャドウレイ用Missシェーダー番号
+static const uint GEOM_STRIDE_SHADOW  = 0u; // シャドウレイのストライド(ClosestHitスキップ)
+static const uint MISS_INDEX_PRIMARY  = 0u; // 通常レイ用Missシェーダー番号
+static const uint MISS_INDEX_SHADOW   = 1u; // シャドウレイ用Missシェーダー番号
 
 // PBR / ライティング共通定数
-static const float3 DIELECTRIC_F0 = 0.04f.xxx; // 非金属の正面フレネル反射率
-static const float FRESNEL_POWER = 5.0f; // Schlickフレネル近似の指数
+static const float3 DIELECTRIC_F0  = 0.04f.xxx; // 非金属の正面フレネル反射率
+static const float FRESNEL_POWER   = 5.0f; // Schlickフレネル近似の指数
 static const uint SPOT_LIGHT_COUNT = 5u; // シーン内のスポットライト数
 
 // ── レイ本数計測用カウンタ（Root UAV: u3） ────────────────────────────────
@@ -60,6 +61,12 @@ float3 SRGBToLinear(float3 srgb)
     float3 high = pow(max((srgb + 0.055f) / 1.055f, POW_MIN_EPSILON), 2.4f);
     
     return lerp(low, high, step(0.04045f, srgb));
+}
+
+// カラー値を1つの明るさへ変換
+float ComputeLuminance(float3 linearColor)
+{
+    return dot(linearColor, REC709_LUMA_WEIGHTS);
 }
 
 // 平行光源データ
@@ -105,7 +112,7 @@ cbuffer RayTracingCB : register(b0)
     DirectionalLight g_DirLight;
     SpotLight g_spotLight[SPOT_LIGHT_COUNT];
     float3 g_AmbientColor;
-    float g_Padding;
+    float g_Time;
 };
 
 // ペイロード: ClosestHit / Miss が書き込む色

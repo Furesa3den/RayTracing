@@ -41,7 +41,7 @@ struct alignas(256) RayTracingCB {
 	DirectionalLightCB DirLight;
 	SpotLightCB SpotLight[5];
 	XMFLOAT3 AmbientColor;
-	float Padding;
+	float Time; // 経過時間(秒)
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,6 +59,7 @@ public:
 
 private:
 	std::chrono::steady_clock::time_point m_prevTime{};
+	float m_elapsedTime = 0.0f;
 
 	// ── モデルデータ ──────────────────────────────────────────────────────────
 	// 表示するモデル数

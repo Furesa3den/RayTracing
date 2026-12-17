@@ -246,5 +246,6 @@
     <None Include="assets\shaders\CompositeVolFogCS.hlsl" />
     <None Include="assets\shaders\BloomBlurCS.hlsl" />
     <None Include="assets\shaders\BloomExtractCS.hlsl" />
+    <None Include="assets\shaders\Monitor.hlsli" />
   </ItemGroup>
 </Project>
