@@ -235,6 +235,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClCompile Include="src\Graphics\IndexBuffer.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Objects\Camera.cpp" />
+    <ClCompile Include="src\Objects\Lights\SpotLightController.cpp" />
     <ClCompile Include="src\Objects\Models\Model.cpp" />
     <ClCompile Include="src\Graphics\PipelineState.cpp" />
     <ClCompile Include="src\Graphics\RootSignature.cpp" />

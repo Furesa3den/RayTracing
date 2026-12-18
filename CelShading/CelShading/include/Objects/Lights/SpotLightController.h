@@ -84,7 +84,7 @@ namespace Objects::Lights
 		// 個別ライトの設定・手動上書き(既存キー操作用)
 		void SetBaseDesc(size_t index, const SpotLightDesc& desc);
 		void SetAnimTrack(size_t index, const SpotAnimTrack& track);
-		void SetTraget(size_t index, const DirectX::XMFLOAT3& target);
+		void SetTarget(size_t index, const DirectX::XMFLOAT3& target);
 		DirectX::XMFLOAT3 GetTarget(size_t index) const;
 
 		// 再生制御

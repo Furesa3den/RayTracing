@@ -11,6 +11,7 @@
 
 using namespace DirectX;
 using namespace Tools;
+using namespace Objects::Lights;
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -112,60 +113,8 @@ bool RayTracingScene::Init()
 		.color = {1.0f, 1.0f, 1.0f},
 		.padding = 1.0f
 	};
-	m_spotLightTarget = XMFLOAT3(0.0f, 100.0f, 0.0f);
-	m_spotLightCB[0] = SpotLightCB{
-		.position = {0.0f, 450.0f, 1000.0f},
-		.range = 10000.0f,
-		.direction = NormalizeFloat3(
-			m_spotLightTarget.x,
-			m_spotLightTarget.y - 450.0f,
-			m_spotLightTarget.z - 1000.0f),
-		.innerCos = cosf(XMConvertToRadians(8.5f)),
-		.color = {1.0f, 1.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.22f,
-		.padding = {1.0f, 1.0f, 1.0f}
-	};
-	m_spotLightCB[1] = SpotLightCB{
-		.position = {-750.0f, 450.0f, 1000.0f},
-		.range = 10000.0f,
-		.direction = NormalizeFloat3(600.0f, -400.0f, -1000.0f),
-		.innerCos = cosf(XMConvertToRadians(8.5f)),
-		.color = {1.0f, 1.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.18f,
-		.padding = {1.0f, 1.0f, 1.0f}
-	};
-	m_spotLightCB[2] = SpotLightCB{
-		.position = {750.0f, 450.0f, 1000.0f},
-		.range = 10000.0f,
-		.direction = NormalizeFloat3(-600.0f, -400.0f, -1000.0f),
-		.innerCos = cosf(XMConvertToRadians(8.5f)),
-		.color = {1.0f, 1.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(10.0f)),
-		.intensity = 0.18f,
-		.padding = {1.0f, 1.0f, 1.0f}
-	};
-	m_spotLightCB[3] = SpotLightCB{
-		.position = {1000.0f, 500.0f, 30.0f},
-		.range = 7500.0f,
-		.direction = NormalizeFloat3(-1000.0f, -550.0f, -50.0f),
-		.innerCos = cosf(XMConvertToRadians(10.0f)),
-		.color = {1.0f, 0.0f, 0.0f},
-		.outerCos = cosf(XMConvertToRadians(12.0f)),
-		.intensity = 0.15f,
-		.padding = {1.0f, 1.0f, 1.0f}
-	};
-	m_spotLightCB[4] = SpotLightCB{
-		.position = {-1000.0f, 500.0f, 30.0f},
-		.range = 7500.0f,
-		.direction = NormalizeFloat3(1000.0f, -550.0f, -50.0f),
-		.innerCos = cosf(XMConvertToRadians(10.0f)),
-		.color = {0.0f, 0.0f, 1.0f},
-		.outerCos = cosf(XMConvertToRadians(12.0f)),
-		.intensity = 0.15f,
-		.padding = {1.0f, 1.0f, 1.0f}
-	};
+	m_spotLightCtrl.InitDefaultStageLights();
+	m_spotLightCtrl.ApplyPreset(StageLightPreset::Static);
 
 	// ── 定数バッファ ────────────────────────────────────────────────────────
 	for (size_t i = 0; i < Engine::FRAME_BUFFER_COUNT; i++) {
@@ -287,29 +236,29 @@ void RayTracingScene::Update()
 		}
 	}
 
-	bool aimMoved = false;
-	if (input.IsKeyDown(VK_LEFT))	{ m_spotLightTarget.x -= 5.0f; aimMoved = true; }
-	if(input.IsKeyDown(VK_RIGHT))	{ m_spotLightTarget.x += 5.0f; aimMoved = true;	}
-	if (input.IsKeyDown(VK_UP))		{ m_spotLightTarget.y += 5.0f; aimMoved = true;	}
-	if(input.IsKeyDown(VK_DOWN))	{ m_spotLightTarget.y -= 5.0f; aimMoved = true;	}
+	// プリセット切り替え
+	if (input.IsKeyTriggered('1'))m_spotLightCtrl.ApplyPreset(StageLightPreset::Static);
+	if (input.IsKeyTriggered('2'))m_spotLightCtrl.ApplyPreset(StageLightPreset::LiveSweep);
+	if (input.IsKeyTriggered('3'))m_spotLightCtrl.ApplyPreset(StageLightPreset::PartyColor);
+	if (input.IsKeyTriggered('4'))m_spotLightCtrl.ApplyPreset(StageLightPreset::SoloFocus);
+	if (input.IsKeyTriggered(VK_SPACE))m_spotLightCtrl.SetPaused(!m_spotLightCtrl.IsPaused());
 
-	if(aimMoved){
-		const auto& pos = m_spotLightCB[0].position;
-		m_spotLightCB[0].direction = NormalizeFloat3(
-			m_spotLightTarget.x - pos.x,
-			m_spotLightTarget.y - pos.y,
-			m_spotLightTarget.z - pos.z);
-	}
+	// 既存の矢印キー操作
+	XMFLOAT3 target0 = m_spotLightCtrl.GetTarget(0);
+	if (input.IsKeyDown(VK_LEFT)) target0.x -= 5.0f;
+	if (input.IsKeyDown(VK_RIGHT)) target0.x += 5.0f;
+	if (input.IsKeyDown(VK_UP)) target0.y += 5.0f;
+	if (input.IsKeyDown(VK_DOWN)) target0.y -= 5.0f;
+
+	m_spotLightCtrl.SetTarget(0, target0);
+	m_spotLightCtrl.Update(deltaTime);
 
 	auto currentIndex = g_Engine->CurrentBackBufferIndex();
 	auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
 	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
 	cb->DirLight = m_dirLightCB;
-	for (int i = 0; i < kSpotLightCount; i++)
-	{
-		cb->SpotLight[i] = m_spotLightCB[i];
-	}
+	m_spotLightCtrl.CopyTo(cb->SpotLight, kSpotLightCount);
 	cb->AmbientColor = { 0.012f, 0.012f, 0.015f };
 	cb->Time = m_elapsedTime;
 }

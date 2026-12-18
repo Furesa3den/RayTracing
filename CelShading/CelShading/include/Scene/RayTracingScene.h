@@ -12,6 +12,7 @@
 
 #include "Graphics/Light.h"
 #include "Objects/Camera.h"
+#include "Objects/Lights/SpotLightController.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  シェーダーテーブルの各レコードに書き込む定数（ローカルルートシグネチャ用）
@@ -63,7 +64,7 @@ private:
 	static constexpr UINT kSpotLightCount = 5u;
 	DirectionalLightCB m_dirLightCB = {};
 	SpotLightCB m_spotLightCB[kSpotLightCount] = {};
-	XMFLOAT3 m_spotLightTarget = {};
+	Objects::Lights::SpotLightControler m_spotLightCtrl;
 
 	// ── アクセラレーション構造 ────────────────────────────────────────────────
 	bool m_asDirty = false; // モデルが変形・移動したフレームだけtrueにする
