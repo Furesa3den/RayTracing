@@ -343,6 +343,31 @@ void RayTracingScene::Update()
 			m_spotLightTarget.z - pos.z);
 	}
 
+	constexpr float kHueSpeed = 0.08f; // 1秒あたりの回転数
+	const float baseHue = m_elapsedTime * kHueSpeed;
+
+	if (m_models[1])
+	{
+		auto& stageMats = m_models[1]->GetMaterialParams();
+		const XMFLOAT3 emissiveColor = HSVToLinearRGB(baseHue + 0.25f, 0.85f, 1.0f);
+		constexpr float kStageLightBoost = 1.3f; // HDRブルーム用の輝度倍率
+		const float luma = 0.2126f * emissiveColor.x + 0.7152f * emissiveColor.y + 0.0722f * emissiveColor.z;
+		const float gain = std::clamp(0.45f / (std::max)(luma, 0.08f), 0.7f, 2.2f);
+		const XMFLOAT3 boosted = {
+			emissiveColor.x * kStageLightBoost * gain,
+			emissiveColor.y * kStageLightBoost * gain,
+			emissiveColor.z * kStageLightBoost * gain
+		};
+
+		if (stageMats.size() > 9)
+		{
+			stageMats[8].emissive = boosted;
+			stageMats[9].emissive = boosted;
+		}
+	}
+
+	SyncMaterialBuffer(currentIndex);
+
 	auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
 	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
