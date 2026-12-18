@@ -504,7 +504,7 @@ bool RayTracingPipeline::CreateSkinningPipeline() {
 	params[0].InitAsShaderResourceView(0, 0);
 	params[1].InitAsShaderResourceView(1, 0);
 	params[2].InitAsShaderResourceView(2, 0);
-	params[3].InitAsShaderResourceView(0, 0);
+	params[3].InitAsUnorderedAccessView(0, 0);
 	params[4].InitAsConstants(2, 0, 0);
 
 	D3D12_ROOT_SIGNATURE_DESC desc = {};
@@ -520,7 +520,15 @@ bool RayTracingPipeline::CreateSkinningPipeline() {
 		errBlob.GetAddressOf()
 	);
 	if (FAILED(hr)) {
-		DebugLog("スキニング用ルートシグネチャのシリアライズに失敗\n");
+		if (errBlob)
+		{
+			DebugLog("スキニング用ルートシグネチャのシリアライズに失敗: %s\n",
+			         static_cast<const char*>(errBlob->GetBufferPointer()));
+		}
+		else
+		{
+			DebugLog("スキニング用ルートシグネチャのシリアライズに失敗\n");
+		}
 		return false;
 	}
 

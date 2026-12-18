@@ -233,7 +233,6 @@
   <ItemGroup>
     <FxCompile Include="assets\shaders\SimpleVS.hlsl" />
     <FxCompile Include="assets\shaders\SimplePS.hlsl" />
-    <FxCompile Include="assets\shaders\SkinningCS.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\shaders\RayGen.hlsl" />
@@ -248,5 +247,6 @@
     <None Include="assets\shaders\BloomBlurCS.hlsl" />
     <None Include="assets\shaders\BloomExtractCS.hlsl" />
     <None Include="assets\shaders\Monitor.hlsli" />
+    <None Include="assets\shaders\SkinningCS.hlsl" />
   </ItemGroup>
 </Project>

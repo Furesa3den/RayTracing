@@ -3,7 +3,9 @@
 //  バインドポーズ頂点 + ボーンウェイト + ボーン行列から変形後頂点を計算する
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include "Common.hlsli"
+// 汎用計算用定数
+static const float SKIN_EPSILON   = 1e-6f; // ゼロ判定用の微小値
+static const float SKIN_EPSILON_SQ = 1e-12f; // 長さの2乗用のゼロ判定微小値
 
 struct Vertex
 {
@@ -65,16 +67,16 @@ void main( uint3 dtid : SV_DispatchThreadID )
     {
         // Position (XMVector3TransformCoordと同等)
         float4 pos = mul(float4(src.Position, 1.0f), skinMat);
-        dst.Position = pos.xyz / max(pos.w, EPSILON);
+        dst.Position = pos.xyz / max(pos.w, SKIN_EPSILON);
         
         // Normal / Tangent(ゼロベクトルによるNaNをガード)
         float3 nrm = mul(src.Normal, (float3x3) skinMat);
         float nrmLenSq = dot(nrm, nrm);
-        dst.Normal = (nrmLenSq > 1e-12f) ? (nrm * rsqrt(nrmLenSq)) : src.Normal;
+        dst.Normal = (nrmLenSq > SKIN_EPSILON_SQ) ? (nrm * rsqrt(nrmLenSq)) : src.Normal;
         
         float3 tan = mul(src.Tangent, (float3x3) skinMat);
         float tanLenSq = dot(tan, tan);
-        dst.Tangent = (tanLenSq > 1e-12f) ? (tan * rsqrt(tanLenSq)) : src.Tangent;
+        dst.Tangent = (tanLenSq > SKIN_EPSILON_SQ) ? (tan * rsqrt(tanLenSq)) : src.Tangent;
     }
 
     g_OutVertices[idx] = dst;
