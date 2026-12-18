@@ -268,7 +268,7 @@ bool RayTracingScene::Init()
 			hitRecords[g] = {
 				.shaderType = shaderTypes[i],
 				.srvTableHandle = srvHandle,
-				.material = materials[i],
+				.materialIndex = g,
 			};
 		}
 	}
@@ -789,7 +789,8 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_HDR_UAV));  // u0..u2
 	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV)); // t0..t1
 	cmd->SetComputeRootConstantBufferView(2, m_rayTracingCB[currentIndex]->GetAddress());
-	cmd->SetComputeRootUnorderedAccessView(3, m_rayCountBuffer->GetGPUVirtualAddress());
+	cmd->SetComputeRootShaderResourceView(3, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
+	cmd->SetComputeRootUnorderedAccessView(4, m_rayCountBuffer->GetGPUVirtualAddress());
 
 	D3D12_DISPATCH_RAYS_DESC primaryDesc =
 		m_pipeline.MakeDispatchRaysDesc(WINDOW_WIDTH, WINDOW_HEIGHT, 0);

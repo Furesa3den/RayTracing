@@ -47,12 +47,22 @@ struct Vertex
 
 // ── ローカルルートシグネチャ（メッシュごとに異なる） ────────────────────────
 // 連続した3ディスクリプタ: t1=テクスチャ, t2=頂点バッファ, t3=インデックスバッファ
-RaytracingAccelerationStructure g_Scene : register(t0);
-Texture2D                g_DiffuseTex : register(t1, space1);
-StructuredBuffer<Vertex> g_Vertices   : register(t2, space1);
-ByteAddressBuffer        g_Indices    : register(t3, space1);
-SamplerState             g_Sampler    : register(s0, space1);
-ConstantBuffer<MaterialParam> g_Material : register(b0, space1);
+RaytracingAccelerationStructure g_Scene     : register(t0);
+StructuredBuffer<MaterialParam> g_Materials : register(t2);
+Texture2D                     g_DiffuseTex : register(t1, space1);
+StructuredBuffer<Vertex>      g_Vertices   : register(t2, space1);
+ByteAddressBuffer             g_Indices    : register(t3, space1);
+SamplerState                  g_Sampler    : register(s0, space1);
+
+cbuffer MaterialIndexCB : register(b0, space1)
+{
+    uint g_MaterialIndex;
+};
+
+MaterialParam GetCurrentMaterial()
+{
+    return g_Materials[g_MaterialIndex];
+}
 
 // 共通のヒット情報
 // (頂点補間，LOD推定，法線変換，テクスチャ)
@@ -213,8 +223,8 @@ bool BeginPrimaryHit(
     if (!isPrimary)
     {
         float3 emissive = modulateEmissive
-            ? (hit.Albedo * g_Material.emissive)
-            : g_Material.emissive;        
+            ? (hit.Albedo * GetCurrentMaterial().emissive)
+            : GetCurrentMaterial().emissive;
         float3 reflColor = hit.Albedo * g_AmbientColor + emissive;
         FinalizeHitPayload(reflColor, hit.WorldPos, payload);
         return false;
@@ -240,7 +250,7 @@ SurfaceInfo MakeSurfaceInfo(HitSurface hit)
     surface.UV = hit.UV;
     surface.ViewDir = -WorldRayDirection();
     surface.Albedo = hit.Albedo;
-    surface.Material = g_Material;
+    surface.Material = GetCurrentMaterial();
     
     return surface;
 }
@@ -450,7 +460,7 @@ void ClosestHit_Cloth(inout RayPayload payload,
     }
     
     // 布の折り目ディテール(fabricFreq > 0の時のみ有効)
-    ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, g_Material, hit.Normal, hit.Albedo);
+    ApplyFabricDetail(hit.UV, hit.Lod, hit.WorldTangent, GetCurrentMaterial(), hit.Normal, hit.Albedo);
    
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface = MakeSurfaceInfo(hit);

@@ -10,7 +10,7 @@ struct HitGroupRecordInput
 {
 	ShaderType shaderType = ShaderType::Default;
 	D3D12_GPU_DESCRIPTOR_HANDLE srvTableHandle = {};
-	MaterialParam material = {};
+	uint32_t materialIndex = 0;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

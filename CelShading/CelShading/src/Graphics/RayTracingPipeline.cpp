@@ -55,12 +55,13 @@ bool RayTracingPipeline::Init()
 bool RayTracingPipeline::CreateRootSignature()
 {
 	// ── グローバルルートシグネチャ ─────────────────────────────────────────
-	//   0: DescriptorTable → UAV (u0..u2) 出力 / ヒット距離 / 半解像度フォグ
+	//   0: DescriptorTable → UAV (u0..u2) 出力 / ヒット距離 / 低解像度フォグ
 	//   1: DescriptorTable → SRV (t0..t1) TLAS / ヒット距離SRV
-	//   2: CBV (b0)					    カメラ / ライト定数
-	//   3: Toot UAV (u3)                   レイ本数カウンタ
+	//   2: Root CBV (b0)					カメラ / ライト定数
+	//   3: Root SRV (t2)                   マテリアル配列(StructuredBuffer)
+	//   4: Root UAV (u3)                   レイ本数カウンタ
 	{
-		CD3DX12_ROOT_PARAMETER params[4] = {};
+		CD3DX12_ROOT_PARAMETER params[5] = {};
 
 		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
@@ -70,7 +71,9 @@ bool RayTracingPipeline::CreateRootSignature()
 
 		params[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_ALL);
 
-		params[3].InitAsUnorderedAccessView(3, 0);
+		params[3].InitAsShaderResourceView(2, 0);
+
+		params[4].InitAsUnorderedAccessView(3, 0);
 
 		D3D12_ROOT_SIGNATURE_DESC desc = {};
 		desc.NumParameters = _countof(params);
@@ -105,11 +108,7 @@ bool RayTracingPipeline::CreateRootSignature()
 		CD3DX12_DESCRIPTOR_RANGE texRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 1, 1);
 		CD3DX12_ROOT_PARAMETER localParams[2] = {};
 		localParams[0].InitAsDescriptorTable(1, &texRange);
-		localParams[1].InitAsConstants(
-			sizeof(MaterialParam) / sizeof(UINT),
-			0,
-			1
-		);
+		localParams[1].InitAsConstants(1, 0, 1);
 
 		// スタティックサンプラー (s0, space1)
 		D3D12_STATIC_SAMPLER_DESC samplerDesc = {};
@@ -593,7 +592,7 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 		}
 
 		// ローカルルートシグネチャのパラメータ: DescriptorTable (GPU handle 8 byte)
-		const UINT64 localParamSize = sizeof(D3D12_GPU_DESCRIPTOR_HANDLE) + sizeof(MaterialParam);
+		const UINT64 localParamSize = sizeof(D3D12_GPU_DESCRIPTOR_HANDLE) + sizeof(uint32_t);
 		m_hitGroupRecordSize = AlignUp(kShaderIdentifierSize + localParamSize, kShaderRecordAlign);
 		m_hitGroupCount = hitRecords.size();
 
@@ -618,7 +617,7 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 
 			// (3) ローカルルートパラメータ: MaterialParam
 			memcpy(pRecord + kShaderIdentifierSize + sizeof(rec.srvTableHandle),
-			            &rec.material, sizeof(MaterialParam));
+			       &rec.materialIndex, sizeof(rec.materialIndex));
 		}
 
 		m_hitGroupTable->Unmap(0, nullptr);
