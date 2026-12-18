@@ -337,6 +337,20 @@ void ClosestHit(inout RayPayload payload,
 }
 
 [shader("closesthit")]
+void ClosestHit_Emissive(inout RayPayload payload,
+                in BuiltInTriangleIntersectionAttributes attr)
+{
+    HitSurface hit = FetchHitSurface(attr, false);
+    
+    // ── ライティング計算 ───────────────────────────────────────────────
+    SurfaceInfo surface = MakeSurfaceInfo(hit);
+    
+    float3 finalColor = g_AmbientColor + surface.Material.emissive;
+    
+    FinalizeHitPayload(finalColor, hit.WorldPos, payload);
+}
+
+[shader("closesthit")]
 void ClosestHit_Skin(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {

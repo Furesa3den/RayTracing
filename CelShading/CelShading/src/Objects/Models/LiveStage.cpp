@@ -69,11 +69,11 @@ namespace Objects::Models
 			{L"assets/models/LiveStage/Texture/Tex_C03_ScreenFront02.jpg", kMatScreen, ShaderType::Monitor},
 			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen, ShaderType::Monitor},
 			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen, ShaderType::Monitor},
-			{L"assets/models/LiveStage/Texture/Tex_B_StickLight.jpg", kMatStickLight},
+			{L"assets/models/LiveStage/Texture/Tex_B_StickLight.jpg", kMatStickLight, ShaderType::Emissive},
 			{L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatSticker},
 			{L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatSticker},
-			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight},
-			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight},
+			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive},
+			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive},
 		};
 	}
 

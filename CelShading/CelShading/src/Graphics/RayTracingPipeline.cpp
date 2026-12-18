@@ -2,6 +2,7 @@
 
 #include "Core/Engine.h"
 #include "Core/App.h"
+#include "Graphics/RayTracingShaders.h"
 #include <d3dx12.h>
 #include <cstdio>
 #include <cstring>
@@ -15,37 +16,6 @@ namespace
 	// D3D12_RAYTRACING_SHADER_TABLE_BYTE_ALIGNMENT(64 byte) にアライン
 	constexpr UINT kShaderIdentifierSize = D3D12_SHADER_IDENTIFIER_SIZE_IN_BYTES;
 	constexpr UINT kShaderRecordAlign = D3D12_RAYTRACING_SHADER_TABLE_BYTE_ALIGNMENT;
-
-	// シェーダーエントリポイント名
-	const wchar_t* kRayGenName = L"RayGen";
-	const wchar_t* kRayGenVolFogName = L"RayGen_VolFog";
-	const wchar_t* kMissName = L"Miss";
-	const wchar_t* kShadowMissName = L"ShadowMiss";
-	const wchar_t* kHitGroupName = L"HitGroup";
-	const wchar_t* kHitGroupSkinName = L"HitGroup_Skin";
-	const wchar_t* kHitGroupHairName = L"HitGroup_Hair";
-	const wchar_t* kHitGroupEyeName = L"HitGroup_Eye";
-	const wchar_t* kHitGroupClothName = L"HitGroup_Cloth";
-	const wchar_t* kHitGroupMonitorName = L"HitGroup_Monitor";
-	const wchar_t* kCHitName = L"ClosestHit";
-	const wchar_t* kCHitSkinName = L"ClosestHit_Skin";
-	const wchar_t* kCHitHairName = L"ClosestHit_Hair";
-	const wchar_t* kCHitEyeName = L"ClosestHit_Eye";
-	const wchar_t* kCHitClothName = L"ClosestHit_Cloth";
-	const wchar_t* kCHitMonitorName = L"ClosestHit_Monitor";
-
-	// コンパイル済みシェーダーのパス
-#ifdef _DEBUG
-	#define SHADER_DIR L"../x64/Debug/Shaders/"
-#else
-	#define SHADER_DIR L"../x64/Release/Shaders/"
-#endif
-	const wchar_t* kRayGenCso		   = SHADER_DIR L"RayGen.cso";
-	const wchar_t* kBloomExtractCso    = SHADER_DIR L"BloomExtractCS.cso";
-	const wchar_t* kBloomBlurCso       = SHADER_DIR L"BloomBlurCS.cso";
-	const wchar_t* kCompositeVolFogCso = SHADER_DIR L"CompositeVolFogCS.cso";
-	const wchar_t* kMissCso			   = SHADER_DIR L"Miss.cso";
-	const wchar_t* kClosestHitCso	   = SHADER_DIR L"ClosestHit.cso";
 
 	constexpr UINT64 AlignUp(UINT64 val, UINT64 align)
 	{
@@ -187,42 +157,46 @@ bool RayTracingPipeline::CreateRootSignature()
 bool RayTracingPipeline::CreateStateObject()
 {
 	std::vector<uint8_t> rayGenBytes, missBytes, chitBytes;
-	if (!LoadCsoFile(kRayGenCso, rayGenBytes))
+	if (!LoadCsoFile(RTShaders::kRayGenCso, rayGenBytes))
 	{
 		DebugLog("RayGen.cso の読み込みに失敗\n");
 		return false;
 	}
-	if (!LoadCsoFile(kMissCso, missBytes))
+	if (!LoadCsoFile(RTShaders::kMissCso, missBytes))
 	{
 		DebugLog("Miss.cso の読み込みに失敗\n");
 		return false;
 	}
-	if (!LoadCsoFile(kClosestHitCso, chitBytes))
+	if (!LoadCsoFile(RTShaders::kClosestHitCso, chitBytes))
 	{
 		DebugLog("ClosestHit.cso の読み込みに失敗\n");
 		return false;
 	}
 
+	constexpr size_t kHitGroupCount = RTShaders::kHitGroups.size();
+
 	std::vector<D3D12_STATE_SUBOBJECT> subObjects;
-	subObjects.reserve(32);
+	subObjects.reserve(kHitGroupCount + 16);
 
 	// ── DXIL ライブラリ ────────────────────────────
 	D3D12_EXPORT_DESC rgExports[] = {
-		{kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kRayGenVolFogName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{RTShaders::kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{RTShaders::kRayGenVolFogName, nullptr, D3D12_EXPORT_FLAG_NONE},
 	};
 	D3D12_EXPORT_DESC msExports[] = {
-		{kMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kShadowMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{RTShaders::kMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{RTShaders::kShadowMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
 	};
-	D3D12_EXPORT_DESC chExports[] = {
-		{kCHitName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kCHitSkinName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kCHitHairName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kCHitEyeName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kCHitClothName, nullptr, D3D12_EXPORT_FLAG_NONE},
-		{kCHitMonitorName, nullptr, D3D12_EXPORT_FLAG_NONE},
-	};
+	
+	std::array<D3D12_EXPORT_DESC, kHitGroupCount> chExports = {};
+	for (size_t i=0; i<kHitGroupCount; ++i)
+	{
+		chExports[i] = {
+			RTShaders::kHitGroups[i].closestHitName,
+			nullptr,
+			D3D12_EXPORT_FLAG_NONE
+		};
+	}
 
 	D3D12_DXIL_LIBRARY_DESC rgLib = {};
 	rgLib.DXILLibrary = {rayGenBytes.data(), rayGenBytes.size()};
@@ -236,49 +210,28 @@ bool RayTracingPipeline::CreateStateObject()
 
 	D3D12_DXIL_LIBRARY_DESC chLib = {};
 	chLib.DXILLibrary = {chitBytes.data(), chitBytes.size()};
-	chLib.NumExports = _countof(chExports);
-	chLib.pExports = chExports;
+	chLib.NumExports = static_cast<UINT>(chExports.size());
+	chLib.pExports = chExports.data();
 
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &rgLib});
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &msLib});
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_DXIL_LIBRARY, &chLib});
 
 	// ── ヒットグループ（ClosestHit をまとめる） ────────────────────────────
-	D3D12_HIT_GROUP_DESC hitGroupDefault = {};
-	hitGroupDefault.HitGroupExport = kHitGroupName;
-	hitGroupDefault.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-	hitGroupDefault.ClosestHitShaderImport = kCHitName;
-	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupDefault});
+	std::array<D3D12_HIT_GROUP_DESC, kHitGroupCount> hitGroupDescs={};
+	std::array<const wchar_t*, kHitGroupCount> hitGroupExports={};
 
-	D3D12_HIT_GROUP_DESC hitGroupSkin = {};
-	hitGroupSkin.HitGroupExport = kHitGroupSkinName;
-	hitGroupSkin.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-	hitGroupSkin.ClosestHitShaderImport = kCHitSkinName;
-	subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupSkin });
+	for (size_t i = 0; i<kHitGroupCount; ++i)
+	{
+		const auto& entry = RTShaders::kHitGroups[i];
 
-	D3D12_HIT_GROUP_DESC hitGroupHair = {};
-	hitGroupHair.HitGroupExport = kHitGroupHairName;
-	hitGroupHair.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-	hitGroupHair.ClosestHitShaderImport = kCHitHairName;
-	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupHair});
+		hitGroupDescs[i].HitGroupExport = entry.hitGroupName;
+		hitGroupDescs[i].Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
+		hitGroupDescs[i].ClosestHitShaderImport = entry.closestHitName;
+		subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupDescs[i] });
 
-	D3D12_HIT_GROUP_DESC hitGroupEye = {};
-	hitGroupEye.HitGroupExport = kHitGroupEyeName;
-	hitGroupEye.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-	hitGroupEye.ClosestHitShaderImport = kCHitEyeName;
-	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupEye});
-
-	D3D12_HIT_GROUP_DESC hitGroupCloth = {};
-	hitGroupCloth.HitGroupExport = kHitGroupClothName;
-	hitGroupCloth.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-	hitGroupCloth.ClosestHitShaderImport = kCHitClothName;
-	subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupCloth });
-
-	D3D12_HIT_GROUP_DESC hitGroupMonitor = {};
-	hitGroupMonitor.HitGroupExport = kHitGroupMonitorName;
-	hitGroupMonitor.Type = D3D12_HIT_GROUP_TYPE_TRIANGLES;
-	hitGroupMonitor.ClosestHitShaderImport = kCHitMonitorName;
-	subObjects.push_back({ D3D12_STATE_SUBOBJECT_TYPE_HIT_GROUP, &hitGroupMonitor });
+		hitGroupExports[i] = entry.hitGroupName;
+	}
 
 	// ── シェーダーコンフィグ（ペイロード・バリセントリクスのサイズ） ────────
 	D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {};
@@ -300,18 +253,10 @@ bool RayTracingPipeline::CreateStateObject()
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_LOCAL_ROOT_SIGNATURE, &localRS});
 
 	// ローカルルートシグネチャを HitGroup に関連付ける
-	const wchar_t* hitGroupExports[] = {
-		kHitGroupName,
-		kHitGroupSkinName,
-		kHitGroupHairName,
-		kHitGroupEyeName,
-		kHitGroupClothName,
-		kHitGroupMonitorName,
-	};
 	D3D12_SUBOBJECT_TO_EXPORTS_ASSOCIATION localAssoc = {};
 	localAssoc.pSubobjectToAssociate = &subObjects.back(); // 直前のローカルRS
-	localAssoc.NumExports = _countof(hitGroupExports);
-	localAssoc.pExports = hitGroupExports;
+	localAssoc.NumExports = static_cast<UINT>(hitGroupExports.size());
+	localAssoc.pExports = hitGroupExports.data();
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_SUBOBJECT_TO_EXPORTS_ASSOCIATION, &localAssoc});
 
 	// ── StateObject 生成（ID3D12Device5 経由） ─────────────────────────────
@@ -414,8 +359,8 @@ bool RayTracingPipeline::CreateBloomPipeline(){
 		return true;
 	};
 
-	if (!createCSPSO(kBloomExtractCso, m_bloomExtractPSO)) return false;
-	if (!createCSPSO(kBloomBlurCso, m_bloomBlurPSO)) return false;
+	if (!createCSPSO(RTShaders::kBloomExtractCso, m_bloomExtractPSO)) return false;
+	if (!createCSPSO(RTShaders::kBloomBlurCso, m_bloomBlurPSO)) return false;
 
 	return true;
 }
@@ -473,7 +418,7 @@ bool RayTracingPipeline::CreateCompositePipeline(){
 
 	// ── Compute PSO ────────────────────────────────────────────────────────
 	std::vector<uint8_t> csBytes;
-	if (!LoadCsoFile(kCompositeVolFogCso, csBytes)) {
+	if (!LoadCsoFile(RTShaders::kCompositeVolFogCso, csBytes)) {
 		DebugLog("CompositeVolFogCS.csoの読み込みに失敗\n");
 		return false;
 	}
@@ -507,8 +452,8 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 
 	//── 1. RayGen テーブル ──────────────────────────────────────────────────
 	{
-		void* rayGenId = m_rtStateObjectProps->GetShaderIdentifier(kRayGenName);
-		void* rayGenVolFogId = m_rtStateObjectProps->GetShaderIdentifier(kRayGenVolFogName);
+		void* rayGenId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kRayGenName);
+		void* rayGenVolFogId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kRayGenVolFogName);
 		if (!rayGenId || !rayGenVolFogId)
 		{
 			DebugLog("RayGenのShaderIdentifier取得に失敗\n");
@@ -530,8 +475,8 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 
 	// ── 2. Miss テーブル（スロット0: 通常, スロット1: シャドウ） ────────────
 	{
-		void* missId = m_rtStateObjectProps->GetShaderIdentifier(kMissName);
-		void* sdwMissId = m_rtStateObjectProps->GetShaderIdentifier(kShadowMissName);
+		void* missId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kMissName);
+		void* sdwMissId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kShadowMissName);
 		if (!missId || !sdwMissId)
 		{
 			DebugLog("MissまたはShadowMissのShaderIdentifier取得に失敗\n");
@@ -558,22 +503,20 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 	// ヒットグループテーブル: メッシュ数分のレコード
 	// 各レコード = ShaderIdentifier(32B) + GPUDescriptorHandle(8B) をアライン
 	{
-		void* shaderIds[static_cast<size_t>(ShaderType::Count)] = {
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupName),
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupSkinName),
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupHairName),
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupEyeName),
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupClothName),
-			m_rtStateObjectProps->GetShaderIdentifier(kHitGroupMonitorName),
-		};
+		constexpr size_t kShaderTypeCount = static_cast<size_t>(ShaderType::Count);
+		std::array<void*, kShaderTypeCount> shaderIds = {};
 
-		for (void* id : shaderIds)
+		for (const auto& entry : RTShaders::kHitGroups)
 		{
-			if (!id)
+			const size_t typeIndex = static_cast<size_t>(entry.type);
+			void* id = m_rtStateObjectProps->GetShaderIdentifier(entry.hitGroupName);
+
+			if (typeIndex >= kShaderTypeCount || shaderIds[typeIndex] != nullptr || !id)
 			{
 				DebugLog("HitGroupのShaderIdentifier取得に失敗\n");
 				return false;
 			}
+			shaderIds[typeIndex] = id;
 		}
 
 		// ローカルルートシグネチャのパラメータ: DescriptorTable (GPU handle 8 byte)
@@ -587,7 +530,7 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 		uint8_t* pMapped = nullptr;
 		m_hitGroupTable->Map(0, nullptr, reinterpret_cast<void**>(&pMapped));
 
-		for (size_t g = 0; g < m_hitGroupCount; g++)
+		for (size_t g = 0; g < m_hitGroupCount; ++g)
 		{
 			const auto& rec = hitRecords[g];
 			uint8_t* pRecord = pMapped + g * m_hitGroupRecordSize;
