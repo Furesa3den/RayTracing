@@ -158,6 +158,14 @@ private:
 	bool CreateDxrDescriptorHeap();
 	void UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT currentIndex);
 
+
+	// ── マテリアルバッファ（グローバル StructuredBuffer 用） ────────────────
+	ComPtr<ID3D12Resource> m_materialBuffer[Engine::FRAME_BUFFER_COUNT];
+	MaterialParam* m_mappedMaterials[Engine::FRAME_BUFFER_COUNT] = {};
+
+	bool CreateMaterialBuffers();
+	void SyncMaterialBuffer(UINT frameIndex);
+
 	// ── レイ本数計測用バッファ（GPU カウンタ） ────────────────────────────
 	static constexpr UINT kRayStatCount = 4;
 	ComPtr<ID3D12Resource> m_rayCountBuffer;

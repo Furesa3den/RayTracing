@@ -1,6 +1,4 @@
 #pragma once
-
-#include <cstdint>
 #include <DirectXMath.h>
 
 enum class ShaderType : uint32_t
@@ -26,3 +24,5 @@ struct MaterialParam
 	DirectX::XMFLOAT3 sheenColor; // 輪郭光沢の色(白～生地色)
 	float fabricFreq; // 折り目の細かさ(0.0=なし，300～600=布目)
 };
+
+static_assert(sizeof(MaterialParam) == 48, "MaterialParam must match HLSL layout (48 bytes).");

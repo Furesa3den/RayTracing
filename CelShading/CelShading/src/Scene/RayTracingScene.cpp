@@ -48,6 +48,11 @@ RayTracingScene::~RayTracingScene()
 			m_rayCountReadback[f]->Unmap(0, nullptr);
 			m_mappedRayCountReadback[f] = nullptr;
 		}
+		if (m_materialBuffer[f] && m_mappedMaterials[f])
+		{
+			m_materialBuffer[f]->Unmap(0, nullptr);
+			m_mappedMaterials[f] = nullptr;
+		}
 	}
 
 	for (UINT m = 0; m < kModelCount; ++m)
@@ -233,7 +238,8 @@ bool RayTracingScene::Init()
 
 	// ── 出力バッファ（UAV）/ DXR ディスクリプタヒープ ─────────────────────
 	if (!CreateOutputBuffer()) { return false; }
-	if(!CreateRayCountBuffers()) { return false; }
+	if (!CreateRayCountBuffers()) { return false; }
+	if (!CreateMaterialBuffers()) { return false; }
  	if (!CreateDxrDescriptorHeap()) { return false; }
 
 	// ── テクスチャロード（ヒープ生成後に行う） ──────────────────────────────
@@ -952,6 +958,47 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 		};
 		cmd->ResourceBarrier(_countof(restoreBarriers), restoreBarriers);
+	}
+}
+
+bool RayTracingScene::CreateMaterialBuffers()
+{
+	if (m_totalMeshes == 0) return true;
+	const UINT64 bufferSize = sizeof(MaterialParam) * m_totalMeshes;
+
+	for (UINT f = 0; f < Engine::FRAME_BUFFER_COUNT; ++f)
+	{
+		m_materialBuffer[f] = CreateBuffer(
+			bufferSize,
+			D3D12_RESOURCE_FLAG_NONE,
+			D3D12_RESOURCE_STATE_GENERIC_READ,
+			D3D12_HEAP_TYPE_UPLOAD);
+
+		if (!m_materialBuffer[f]) return false;
+
+		void* pMapped = nullptr;
+		if (FAILED(m_materialBuffer[f]->Map(0, nullptr, &pMapped))) return false;
+		m_mappedMaterials[f] = static_cast<MaterialParam*>(pMapped);
+
+		SyncMaterialBuffer(f);
+	}
+	return true;
+}
+
+void RayTracingScene::SyncMaterialBuffer(UINT frameIndex)
+{
+	if (!m_mappedMaterials[frameIndex]) return;
+
+	for (UINT m = 0; m < kModelCount; ++m)
+	{
+		if (!m_models[m]) continue;
+		const auto& params = m_models[m]->GetMaterialParams();
+		if (params.empty()) continue;
+
+		std::memcpy(
+			m_mappedMaterials[frameIndex] + m_meshBase[m],
+			params.data(),
+			sizeof(MaterialParam) * params.size());
 	}
 }
 
