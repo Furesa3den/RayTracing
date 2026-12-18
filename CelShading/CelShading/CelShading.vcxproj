@@ -263,6 +263,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClInclude Include="include\Core\Math.h" />
     <ClInclude Include="include\Core\ScopedTimer.h" />
     <ClInclude Include="include\Core\Tools\PerformanceGUI.h" />
+    <ClInclude Include="include\Graphics\Light.h" />
     <ClInclude Include="include\Graphics\Material.h" />
     <ClInclude Include="include\Graphics\RayTracingPipeline.h" />
     <ClInclude Include="include\Objects\AssimpLoader.h" />
@@ -272,6 +273,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClInclude Include="include\Core\Engine.h" />
     <ClInclude Include="include\Graphics\IndexBuffer.h" />
     <ClInclude Include="include\Objects\Camera.h" />
+    <ClInclude Include="include\Objects\Lights\SpotLightController.h" />
     <ClInclude Include="include\Objects\Models\Animation.h" />
     <ClInclude Include="include\Objects\Models\Model.h" />
     <ClInclude Include="include\Graphics\PipelineState.h" />
