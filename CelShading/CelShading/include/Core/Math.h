@@ -1,23 +1,24 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <DirectXMath.h>
 
 static constexpr float MATH_HALF_PI = 1.57079632f;
 static constexpr float MATH_PI = 3.14159265f;
 static constexpr float MATH_TWO_PI = 6.28318530f;
 
-inline XMFLOAT3 NormalizeFloat3(const XMFLOAT3 vector)
+inline DirectX::XMFLOAT3 NormalizeFloat3(const DirectX::XMFLOAT3 vector)
 {
-	XMFLOAT3 out;
-	XMStoreFloat3(&out, XMVector3Normalize(XMVectorSet(vector.x, vector.y, vector.z, 0.0f)));
+	DirectX::XMFLOAT3 out;
+	DirectX::XMStoreFloat3(&out, DirectX::XMVector3Normalize(DirectX::XMVectorSet(vector.x, vector.y, vector.z, 0.0f)));
 
 	return out;
 }
 
-inline XMFLOAT3 NormalizeFloat3(const float x, const float y, const float z)
+inline DirectX::XMFLOAT3 NormalizeFloat3(const float x, const float y, const float z)
 {
-	XMFLOAT3 out;
-	XMStoreFloat3(&out, XMVector3Normalize(XMVectorSet(x, y, z, 0.0f)));
+	DirectX::XMFLOAT3 out;
+	DirectX::XMStoreFloat3(&out, DirectX::XMVector3Normalize(DirectX::XMVectorSet(x, y, z, 0.0f)));
 
 	return out;
 }

@@ -69,7 +69,8 @@ namespace Objects::Lights
 		float colorPhase = 0.0f;
 	};
 
-	class SpotLightControler {
+	class SpotLightController
+	{
 	public:
 		static constexpr size_t kMaxLights = 5;
 
@@ -100,7 +101,6 @@ namespace Objects::Lights
 	private:
 		void EvaluateAll();
 		static DirectX::XMFLOAT3 ComputeDirection(const DirectX::XMFLOAT3& from, const DirectX::XMFLOAT3& to);
-		static DirectX::XMFLOAT3 HsvToLinearRgb(float h, float s, float v);
 
 	private:
 		std::array<SpotLightDesc, kMaxLights> m_baseDescs = {};

@@ -1,4 +1,5 @@
 #include "Objects/Lights/SpotLightController.h"
+#include "Core/Math.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -18,7 +19,7 @@ namespace Objects::Lights
 		}
 	}
 
-	void SpotLightControler::InitDefaultStageLights()
+	void SpotLightController::InitDefaultStageLights()
 	{
 		m_baseDescs[0] = SpotLightDesc{
 			.position = {0.0f, 450.0f, 1000.0f},
@@ -70,7 +71,7 @@ namespace Objects::Lights
 		ApplyPreset(StageLightPreset::Static);
 	}
 
-	void SpotLightControler::ApplyPreset(StageLightPreset preset)
+	void SpotLightController::ApplyPreset(StageLightPreset preset)
 	{
 		m_currentPreset = preset;
 		m_tracks.fill(SpotAnimTrack{});
@@ -147,7 +148,7 @@ namespace Objects::Lights
 		EvaluateAll();
 	}
 
-	void SpotLightControler::Update(float deltaTime)
+	void SpotLightController::Update(float deltaTime)
 	{
 		if (!m_paused)
 		{
@@ -157,39 +158,39 @@ namespace Objects::Lights
 	}
 
 	// 個別ライトの設定・手動上書き(既存キー操作用)
-	void SpotLightControler::SetBaseDesc(size_t index, const SpotLightDesc& desc)
+	void SpotLightController::SetBaseDesc(size_t index, const SpotLightDesc& desc)
 	{
 		if (index >= kMaxLights) return;
 		m_baseDescs[index] = desc;
 		EvaluateAll();
 	}
 
-	void SpotLightControler::SetAnimTrack(size_t index, const SpotAnimTrack& track)
+	void SpotLightController::SetAnimTrack(size_t index, const SpotAnimTrack& track)
 	{
 		if (index >= kMaxLights) return;
 		m_tracks[index] = track;
 		EvaluateAll();
 	}
 
-	void SpotLightControler::SetTarget(size_t index, const XMFLOAT3& target)
+	void SpotLightController::SetTarget(size_t index, const XMFLOAT3& target)
 	{
 		if (index >= kMaxLights) return;
 		m_baseDescs[index].target = target;
 	}
 
-	XMFLOAT3 SpotLightControler::GetTarget(size_t index) const
+	XMFLOAT3 SpotLightController::GetTarget(size_t index) const
 	{
 		if (index >= kMaxLights) return {0.0f, 0.0f, 0.0f};
 		return m_baseDescs[index].target;
 	}
 
-	void SpotLightControler::CopyTo(SpotLightCB* dst, size_t count) const
+	void SpotLightController::CopyTo(SpotLightCB* dst, size_t count) const
 	{
 		const size_t n = (std::min)(count, kMaxLights);
 		std::memcpy(dst, m_lightsCB.data(), sizeof(SpotLightCB) * n);
 	}
 
-	void SpotLightControler::EvaluateAll()
+	void SpotLightController::EvaluateAll()
 	{
 		for (size_t i = 0; i < kMaxLights; ++i)
 		{
@@ -260,7 +261,7 @@ namespace Objects::Lights
 			case SpotColorMode::HueCycle:
 				{
 				const float h = std::fmod(m_time * track.colorSpeed + track.colorPhase, 1.0f);
-				color = HsvToLinearRgb((h < 0.0f) ? (h + 1.0f) : h, 0.85f, 1.0f);
+				color = HSVToLinearRGB((h < 0.0f) ? (h + 1.0f) : h, 0.85f, 1.0f);
 				break;
 				}
 			case SpotColorMode::Constant:
@@ -281,7 +282,7 @@ namespace Objects::Lights
 		}
 	}
 
-	XMFLOAT3 SpotLightControler::ComputeDirection(const XMFLOAT3& from, const XMFLOAT3& to)
+	XMFLOAT3 SpotLightController::ComputeDirection(const XMFLOAT3& from, const XMFLOAT3& to)
 	{
 		const XMVECTOR v = XMVectorSet(to.x - from.x, to.y - from.y, to.z - from.z, 0.0f);
 		XMFLOAT3 out = {0.0f, -1.0f, 0.0f};
@@ -292,57 +293,16 @@ namespace Objects::Lights
 		return out;
 	}
 
-	XMFLOAT3 SpotLightControler::HsvToLinearRgb(float h, float s, float v)
-	{
-		const float hh = std::fmod(h, 1.0f) * 6.0f;
-		const int sector = static_cast<int>(hh);
-		const float f = hh - static_cast<float>(sector);
-		const float p = v * (1.0f - s);
-		const float q = v * (1.0f - s * f);
-		const float t = v * (1.0f - s * (1.0f - f));
+	StageLightPreset SpotLightController::GetCurrentPreset() const { return m_currentPreset; }
 
-		float r = v, g = v, b = v;
-		switch (sector % 6)
-		{
-		case 0: r = v;
-			g = t;
-			b = p;
-			break;
-		case 1: r = q;
-			g = v;
-			b = p;
-			break;
-		case 2: r = p;
-			g = v;
-			b = t;
-			break;
-		case 3: r = p;
-			g = q;
-			b = v;
-			break;
-		case 4: r = t;
-			g = p;
-			b = v;
-			break;
-		case 5: r = v;
-			g = p;
-			b = q;
-			break;
-		}
-		// プロジェクトがリニアレンダリングのため、sRGB相当のHSV色をLinearへ変換
-		return {SrgbChannelToLinear(r), SrgbChannelToLinear(g), SrgbChannelToLinear(b)};
-	}
-
-	StageLightPreset SpotLightControler::GetCurrentPreset() const { return m_currentPreset; }
-
-	const std::array<SpotLightCB, SpotLightControler::kMaxLights>& SpotLightControler::GetLightsCB() const
+	const std::array<SpotLightCB, SpotLightController::kMaxLights>& SpotLightController::GetLightsCB() const
 	{
 		return m_lightsCB;
 	}
 
 	// 再生制御
-	void SpotLightControler::SetPaused(bool paused) { m_paused = paused; }
-	bool SpotLightControler::IsPaused() const { return m_paused; }
-	void SpotLightControler::SetTimeScale(float scale) { m_timeScale = scale; }
-	void SpotLightControler::ResetTime() { m_time = 0.0f; }
+	void SpotLightController::SetPaused(bool paused) { m_paused = paused; }
+	bool SpotLightController::IsPaused() const { return m_paused; }
+	void SpotLightController::SetTimeScale(float scale) { m_timeScale = scale; }
+	void SpotLightController::ResetTime() { m_time = 0.0f; }
 }

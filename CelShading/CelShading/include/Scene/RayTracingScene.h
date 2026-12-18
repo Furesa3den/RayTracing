@@ -63,8 +63,7 @@ private:
 	// ── ライト ─────────────────────────────────────────────────
 	static constexpr UINT kSpotLightCount = 5u;
 	DirectionalLightCB m_dirLightCB = {};
-	SpotLightCB m_spotLightCB[kSpotLightCount] = {};
-	Objects::Lights::SpotLightControler m_spotLightCtrl;
+	Objects::Lights::SpotLightController m_spotLightCtrl;
 
 	// ── アクセラレーション構造 ────────────────────────────────────────────────
 	bool m_asDirty = false; // モデルが変形・移動したフレームだけtrueにする
