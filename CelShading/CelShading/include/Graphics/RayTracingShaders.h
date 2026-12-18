@@ -14,6 +14,7 @@ namespace RTShaders
 	inline constexpr const wchar_t* kBloomExtractCso = RT_SHADER_DIR L"BloomExtractCS.cso";
 	inline constexpr const wchar_t* kBloomBlurCso = RT_SHADER_DIR L"BloomBlurCS.cso";
 	inline constexpr const wchar_t* kCompositeVolFogCso = RT_SHADER_DIR L"CompositeVolFogCS.cso";
+	inline constexpr const wchar_t* kSkinningCso = RT_SHADER_DIR L"SkinningCS.cso";
 	inline constexpr const wchar_t* kMissCso = RT_SHADER_DIR L"Miss.cso";
 	inline constexpr const wchar_t* kClosestHitCso = RT_SHADER_DIR L"ClosestHit.cso";
 

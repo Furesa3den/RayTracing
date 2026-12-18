@@ -6,6 +6,7 @@
 #include "Graphics/DescriptorHeap.h"
 #include "Objects/Object.h"
 #include <d3d12.h>
+#include <DirectXMath.h>
 #include <vector>
 
 #include "Animation.h"
@@ -54,11 +55,18 @@ namespace Objects
 			UINT meshBase,
 			const std::vector<ComPtr<ID3D12Resource>>& blas);
 
-		// ボーン行列の計算→頂点変形→VB更新
-		void UpdateSkinning();
+		// ボーン行列を計算して指定フレームのGPUバッファへ書き込む
+		void UpdateBoneMatrices(UINT frameIndex);
+
+		// GPUスキニングのComputeコマンドを記録する
+		void DispatchSkinning(
+			ID3D12GraphicsCommandList* cmd,
+			ID3D12RootSignature* rootSig,
+			ID3D12PipelineState* pso,
+			UINT frameIndex);
 
 		bool LoadAnimation(const wchar_t* filePath);
-		bool UpdateAnimation(float deltaTime);
+		bool UpdateAnimation(float deltaTime, UINT frameIndex);
 
 		std::vector<Mesh>& GetMeshes();
 		std::vector<VertexBuffer*>& GetVertexBuffers();
@@ -73,6 +81,7 @@ namespace Objects
 	protected:
 		bool CreateVertexBuffer();
 		bool CreateIndexBuffer();
+		bool CreateGpuSkinningBuffers();
 		std::wstring ReplaceExtension(const std::wstring& origin, const char* ext);
 
 	protected:
@@ -86,7 +95,10 @@ namespace Objects
 		std::vector<ShaderType> m_shaderTypes;
 		Skeleton m_skeleton;
 		std::vector<DirectX::XMFLOAT4X4> m_boneMatrices; // 計算済みのボーン行列
-		std::vector<std::vector<Vertex>> m_skinnedVertices; // 変形後頂点の作業バッファ
+		std::vector<ComPtr<ID3D12Resource>> m_bindVertexBuffers; // メッシュごとのバインドポーズ頂点
+		std::vector<ComPtr<ID3D12Resource>> m_skinDataBuffers; // メッシュごとのボーンindex/weight
+		std::vector<ComPtr<ID3D12Resource>> m_boneMatrixBuffers; // フレーム数分のボーン行列Uploadバッファ
+		std::vector<DirectX::XMFLOAT4X4*> m_mappedBoneMatrices;
 		AnimationClip m_animation;
 		float m_animTime = 0.0f;
 		bool m_hasAnim = false;

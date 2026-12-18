@@ -62,6 +62,32 @@ namespace
 		}
 		return XMLoadFloat4(&keys.back().Value);
 	}
+
+	ComPtr<ID3D12Resource> CreateUploadBufferWithData(const void* data, size_t size) {
+		auto heapProp = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
+		auto desc = CD3DX12_RESOURCE_DESC::Buffer(size);
+
+		ComPtr<ID3D12Resource> buf;
+		if (FAILED(g_Engine->Device()->CreateCommittedResource(
+			&heapProp,
+			D3D12_HEAP_FLAG_NONE,
+			&desc,
+			D3D12_RESOURCE_STATE_GENERIC_READ,
+			nullptr,
+			IID_PPV_ARGS(buf.GetAddressOf()))))
+		{
+			return nullptr;
+		}
+
+		if (data != nullptr) {
+			void* mapped = nullptr;
+			if (SUCCEEDED(buf->Map(0, nullptr, &mapped))) {
+				std::memcpy(mapped, data, size);
+				buf->Unmap(0, nullptr);
+			}
+		}
+		return buf;
+	}
 }
 
 namespace Objects {
@@ -119,8 +145,11 @@ namespace Objects {
 			return;
 		}
 
-		if (loadBones) {
-			UpdateSkinning();
+		if (HasSkeleton()) {
+			if (!CreateGpuSkinningBuffers()) {
+				DebugLog("GPUスキニング用バッファの生成に失敗\n");
+				return;
+			}
 		}
 
 		m_materialParams.resize(
@@ -142,17 +171,21 @@ namespace Objects {
 
 	Model::~Model()
 	{
-		for (auto* vb : m_vertexBuffers)
-		{
-			delete vb;
+		for (size_t f = 0; f < m_boneMatrixBuffers.size(); ++f) {
+			if (m_boneMatrixBuffers[f] && m_mappedBoneMatrices[f]) {
+				m_boneMatrixBuffers[f]->Unmap(0, nullptr);
+				m_mappedBoneMatrices[f] = nullptr;
+			}
 		}
+		m_boneMatrixBuffers.clear();
+		m_mappedBoneMatrices.clear();
+		m_bindVertexBuffers.clear();
+		m_skinDataBuffers.clear();
 
+		for (auto* vb : m_vertexBuffers) { delete vb; }
 		m_vertexBuffers.clear();
 
-		for (auto* ib : m_indexBuffers)
-		{
-			delete ib;
-		}
+		for (auto* ib : m_indexBuffers) { delete ib; }
 		m_indexBuffers.clear();
 
 		m_textures.clear();
@@ -279,12 +312,19 @@ namespace Objects {
 	bool Model::CreateVertexBuffer() {
 		m_vertexBuffers.reserve(m_meshes.size());
 		for (size_t i = 0; i < m_meshes.size(); i++) {
-			auto size = sizeof(Vertex) * m_meshes[i].Vertices.size();
+			const auto& mesh = m_meshes[i];
+			auto size = sizeof(Vertex) * mesh.Vertices.size();
 			auto stride = sizeof(Vertex);
-			auto vertices = m_meshes[i].Vertices.data();
-			auto pVB = new VertexBuffer(size, stride, vertices);
 
-			if (!pVB->IsValid()) return false;
+			const bool isSkinnedMesh = HasSkeleton() && (mesh.SkinData.size() == mesh.Vertices.size());
+			VertexBuffer* pVB = isSkinnedMesh
+				? VertexBuffer::CreateUAV(size, stride)
+				: new VertexBuffer(size, stride, mesh.Vertices.data());
+
+			if (!pVB->IsValid()) {
+				delete pVB;
+				return false;
+			}
 
 			m_vertexBuffers.push_back(pVB);
 		}
@@ -307,12 +347,48 @@ namespace Objects {
 		return true;
 	}
 
+	bool Model::CreateGpuSkinningBuffers() {
+		const size_t meshCount = m_meshes.size();
+		m_bindVertexBuffers.resize(meshCount);
+		m_skinDataBuffers.resize(meshCount);
+
+		for (size_t m = 0; m < meshCount; ++m) {
+			const auto& mesh = m_meshes[m];
+			if (mesh.SkinData.size() != mesh.Vertices.size() || mesh.Vertices.empty()) continue;
+
+			m_bindVertexBuffers[m] = CreateUploadBufferWithData(
+				mesh.Vertices.data(), sizeof(Vertex) * mesh.Vertices.size());
+			m_skinDataBuffers[m] = CreateUploadBufferWithData(
+				mesh.SkinData.data(), sizeof(VertexSkinData) * mesh.SkinData.size());
+
+			if (!m_bindVertexBuffers[m] || !m_skinDataBuffers[m]) return false;
+		}
+
+		// ボーン行列バッファをフレーム数分確保して永続マップ
+		const size_t boneBufSize = sizeof(DirectX::XMFLOAT4X4) * m_skeleton.Bones.size();
+		m_boneMatrixBuffers.resize(Engine::FRAME_BUFFER_COUNT);
+		m_mappedBoneMatrices.resize(Engine::FRAME_BUFFER_COUNT, nullptr);
+
+		for (UINT f = 0; f < Engine::FRAME_BUFFER_COUNT; ++f) {
+			m_boneMatrixBuffers[f] = CreateUploadBufferWithData(nullptr, boneBufSize);
+			if (!m_boneMatrixBuffers[f]) return false;
+
+			void* mapped = nullptr;
+			if (FAILED(m_boneMatrixBuffers[f]->Map(0, nullptr, &mapped))) return false;
+			m_mappedBoneMatrices[f] = static_cast<DirectX::XMFLOAT4X4*>(mapped);
+		}
+		
+		return true;
+	}
+
 #pragma endregion
 
 #pragma region 更新処理
 
-	void Model::UpdateSkinning() {
+	void Model::UpdateBoneMatrices(UINT frameIndex)
+	{
 		if (m_skeleton.Bones.empty() || m_skeleton.Nodes.empty()) return;
+		if (frameIndex >= m_mappedBoneMatrices.size() || !m_mappedBoneMatrices[frameIndex]) return;
 
 		// 1．ノード階層を親→子の順にたどり、各ノードのグローバル行列を求める
 		const size_t nodeCount = m_skeleton.Nodes.size();
@@ -343,95 +419,103 @@ namespace Objects {
 				}
 			}
 
-			if (node.ParentIndex >= 0) {
-				globalTransforms[i] = local * globalTransforms[node.ParentIndex];
-			}
-			else {
-				globalTransforms[i] = local;
-			}
+			globalTransforms[i] = (node.ParentIndex >= 0)
+				? (local * globalTransforms[node.ParentIndex])
+				: local;
 		}
 
-		// 2．各ボーンの最終スキニング行列(Offset * Global)を算出
+		// 2．各ボーンの最終スキニング行列(Offset * Global)を算出してGPUバッファへコピー
 		const size_t boneCount = m_skeleton.Bones.size();
-		std::vector<XMMATRIX> boneMatrices(boneCount, XMMatrixIdentity());
 		m_boneMatrices.resize(boneCount);
+		for (size_t b = 0; b < boneCount; ++b) {
+			XMStoreFloat4x4(&m_boneMatrices[b], XMMatrixIdentity());
+		}
 
 		for (size_t i = 0; i < nodeCount; ++i) {
 			const int boneIdx = m_skeleton.Nodes[i].BoneIndex;
 			if (boneIdx >= 0 && static_cast<size_t>(boneIdx) < boneCount) {
 				XMMATRIX offset = XMLoadFloat4x4(&m_skeleton.Bones[boneIdx].OffsetMatrix);
-				boneMatrices[boneIdx] = offset * globalTransforms[i];
-				XMStoreFloat4x4(&m_boneMatrices[boneIdx], boneMatrices[boneIdx]);
+				XMStoreFloat4x4(&m_boneMatrices[boneIdx], offset * globalTransforms[i]);
 			}
 		}
 
-		// 3．メッシュごとに頂点をスキニングして頂点バッファへ反映
-		if (m_skinnedVertices.size() != m_meshes.size()) {
-			m_skinnedVertices.resize(m_meshes.size());
-		}
-
-		for (size_t m = 0; m < m_meshes.size(); ++m) {
-			const auto& mesh = m_meshes[m];
-			auto& dstVerts = m_skinnedVertices[m];
-			dstVerts.resize(mesh.Vertices.size());
-
-			// ボーンウェイトを持たないメッシュはそのままコピー
-			if (mesh.SkinData.size() != mesh.Vertices.size()) {
-				dstVerts = mesh.Vertices;
-				continue;
-			}
-
-			for (size_t v = 0; v < mesh.Vertices.size();++v) {
-				const Vertex& src = mesh.Vertices[v];
-				const VertexSkinData& skin = mesh.SkinData[v];
-
-				// 最大4本のボーン行列をウェイトで線形合成する
-				XMMATRIX skinMat = {};
-				float weightSum = 0.0f;
-				for (int k = 0; k < kMaxBonesPerVertex; ++k) {
-					const float w = skin.BoneWeights[k];
-					if (w > 0.0f && skin.BoneIndices[k] < boneCount) {
-						skinMat += boneMatrices[skin.BoneIndices[k]] * w;
-						weightSum += w;
-					}
-				}
-
-				Vertex dst = src;
-				if (weightSum > 0.0f) {
-					// Position: 平行移動を含めて変形
-					XMVECTOR pos = XMVector3TransformCoord(XMLoadFloat3(&src.Position), skinMat);
-					XMStoreFloat3(&dst.Position, pos);
-
-					// Normal/Tangent: 回転向き成分のみ変換して正規化
-					XMVECTOR nrm = XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&src.Normal), skinMat));
-					XMStoreFloat3(&dst.Normal, nrm);
-
-					XMVECTOR tan = XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&src.Tangent), skinMat));
-					XMStoreFloat3(&dst.Tangent, tan);
-				}
-				dstVerts[v] = dst;
-			}
-
-			// 4．GPUの頂点バッファを更新
-			m_vertexBuffers[m]->Update(dstVerts.data(), sizeof(Vertex) * dstVerts.size());
-		}
+		std::memcpy(
+			m_mappedBoneMatrices[frameIndex],
+			m_boneMatrices.data(),
+			sizeof(XMFLOAT4X4) * boneCount);
 	}
 
-	bool Model::UpdateAnimation(float deltaTime){
+	void Model::DispatchSkinning(
+		ID3D12GraphicsCommandList* cmd,
+		ID3D12RootSignature* rootSig,
+		ID3D12PipelineState* pso,
+		UINT frameIndex)
+	{
+		if (!HasSkeleton() || frameIndex >= m_boneMatrixBuffers.size()) return;
+
+		std::vector<D3D12_RESOURCE_BARRIER> toUav;
+		std::vector<D3D12_RESOURCE_BARRIER> toSrv;
+		toUav.reserve(m_meshes.size());
+		toSrv.reserve(m_meshes.size());
+
+		for (size_t m = 0; m < m_meshes.size(); ++m) {
+			if (!m_bindVertexBuffers[m] || !m_skinDataBuffers[m]) continue;
+			ID3D12Resource* outVB = m_vertexBuffers[m]->GetResource();
+			toUav.push_back(CD3DX12_RESOURCE_BARRIER::Transition(
+				outVB,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
+			toSrv.push_back(CD3DX12_RESOURCE_BARRIER::Transition(
+				outVB,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE));
+		}
+		if (toUav.empty()) return;
+
+		// 1. 全メッシュの出力VBをまとめて SRV → UAV へ遷移
+		cmd->ResourceBarrier(static_cast<UINT>(toUav.size()), toUav.data());
+
+		cmd->SetComputeRootSignature(rootSig);
+		cmd->SetPipelineState(pso);
+		cmd->SetComputeRootShaderResourceView(2, m_boneMatrixBuffers[frameIndex]->GetGPUVirtualAddress());
+
+		const UINT boneCount = static_cast<UINT>(m_skeleton.Bones.size());
+
+		// 2. メッシュごとにDispatch（GPU内で並列実行される）
+		for (size_t m = 0; m < m_meshes.size(); ++m) {
+			if (!m_bindVertexBuffers[m] || !m_skinDataBuffers[m]) continue;
+
+			const UINT vertCount = static_cast<UINT>(m_meshes[m].Vertices.size());
+			const UINT constants[2] = { vertCount, boneCount };
+
+			cmd->SetComputeRootShaderResourceView(0, m_bindVertexBuffers[m]->GetGPUVirtualAddress());
+			cmd->SetComputeRootShaderResourceView(1, m_skinDataBuffers[m]->GetGPUVirtualAddress());
+			cmd->SetComputeRootUnorderedAccessView(3, m_vertexBuffers[m]->GetResource()->GetGPUVirtualAddress());
+			cmd->SetComputeRoot32BitConstants(4, 2, constants, 0);
+
+			const UINT groupX = (vertCount + 63u) / 64u;
+			cmd->Dispatch(groupX, 1, 1);
+		}
+
+		// 3. 全メッシュの出力VBをまとめて UAV → SRV へ遷移（UpdateBLAS / ClosestHit 用）
+		cmd->ResourceBarrier(static_cast<UINT>(toSrv.size()), toSrv.data());
+	}
+
+	bool Model::UpdateAnimation(float deltaTime, UINT frameIndex){
 		if (!m_hasAnim || m_animation.Duration <= 0.0f) return false;
 
 		const float prevTime = m_animTime;
 		m_animTime += deltaTime * m_animation.TicksPerSecond;
-		if(m_loopAnim){
+		if (m_loopAnim) {
 			m_animTime = std::fmod(m_animTime, m_animation.Duration);
 		}
-		else if (m_animTime > m_animation.Duration){
+		else if (m_animTime > m_animation.Duration) {
 			m_animTime = m_animation.Duration;
 		}
 
 		if (m_animTime == prevTime) return false;
 
-		UpdateSkinning();
+		UpdateBoneMatrices(frameIndex);
 		return true;
 	}
 

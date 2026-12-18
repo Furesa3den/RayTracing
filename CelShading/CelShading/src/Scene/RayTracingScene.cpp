@@ -83,7 +83,7 @@ bool RayTracingScene::Init()
 	//m_models[0]->SetScale(100.0f);
 	//m_models[0]->SetRotDeg(0.0f, 180.0f, 0.0f);
 	m_models[0] = new Objects::Models::Alicia();
-	//m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
+	m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
 	m_meshBase[0] = m_totalMeshes;
 	m_totalMeshes += static_cast<UINT>(m_models[0]->GetMeshes().size());
 
@@ -176,6 +176,42 @@ bool RayTracingScene::Init()
 		}
 	}
 
+	// ── ルートシグネチャ / レイトレーシングパイプライン ────────────────────────────────────────────────────
+	if (!m_pipeline.Init()) { return false; }
+
+	// ── 初回バインドポーズのGPUスキニング（BLAS構築前に頂点を確定） ─────────
+	bool hasAnySkeleton = false;
+	for (UINT m = 0; m < kModelCount; ++m)
+	{
+		if (m_models[m] && m_models[m]->HasSkeleton())
+		{
+			m_models[m]->UpdateBoneMatrices(0);
+			hasAnySkeleton = true;
+		}
+	}
+	if (hasAnySkeleton)
+	{
+		bool skinOk = g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd)
+		{
+			for (UINT m = 0; m < kModelCount; ++m)
+			{
+				if (m_models[m] && m_models[m]->HasSkeleton())
+				{
+					m_models[m]->DispatchSkinning(
+						cmd,
+						m_pipeline.GetSkinningRootSignature(),
+						m_pipeline.GetSkinningPSO(),
+						0);
+				}
+			}
+		});
+		if (!skinOk)
+		{
+			DebugLog("初回GPUスキニングの実行に失敗\n");
+			return false;
+		}
+	}
+
 	// ── BLAS 構築 ────────────────────────────────────────────────────────
 	// コマンドの記録・実行・完了待ちは Engine::ExecuteImmediate に任せる。
 	// ここでは各メッシュの入力情報とバッファを用意し、ビルドコマンドは後でまとめて記録する。
@@ -194,9 +230,6 @@ bool RayTracingScene::Init()
 		DebugLog("TLAS の構築に失敗\n");
 		return false;
 	}
-
-	// ── ルートシグネチャ / レイトレーシングパイプライン ────────────────────────────────────────────────────
-	if (!m_pipeline.Init()) { return false; }
 
 	// ── 出力バッファ（UAV）/ DXR ディスクリプタヒープ ─────────────────────
 	if (!CreateOutputBuffer()) { return false; }
@@ -254,10 +287,13 @@ void RayTracingScene::Update()
 	if (deltaTime > 0.1f) deltaTime = 0.1f;
 	m_elapsedTime += deltaTime;
 
+	auto currentIndex = g_Engine->CurrentBackBufferIndex();
+
 	// モーション再生&スキニング
-	for (UINT m=0; m<kModelCount; ++m){
+	for (UINT m = 0; m < kModelCount; ++m)
+	{
 		if(m_models[m] && m_models[m]->HasSkeleton()){
-			m_asDirty = m_models[m]->UpdateAnimation(deltaTime);
+			m_asDirty = m_models[m]->UpdateAnimation(deltaTime, currentIndex);
 		}
 	}
 
@@ -301,7 +337,6 @@ void RayTracingScene::Update()
 			m_spotLightTarget.z - pos.z);
 	}
 
-	auto currentIndex = g_Engine->CurrentBackBufferIndex();
 	auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
 	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
@@ -329,12 +364,24 @@ void RayTracingScene::Draw()
 	cmdList->QueryInterface(IID_PPV_ARGS(dxrCmdList.GetAddressOf()));
 	if (!dxrCmdList) return;
 
-	// ── BLAS / TLAS 更新 ──────────────────────────────
+	// ── GPUスキニング → BLAS / TLAS 更新 ────────────────────────────────────
 	if(m_asDirty){
 		// 前フレームのDispatchRays(読み取り)完了を待ってから
 		// BLAS / TLAS への書き込みを始める(Write-After-Read競合防止)
 		D3D12_RESOURCE_BARRIER preUpdateBarrier = CD3DX12_RESOURCE_BARRIER::UAV(nullptr);
 		dxrCmdList->ResourceBarrier(1, &preUpdateBarrier);
+
+		for (UINT m = 0; m < kModelCount; ++m)
+		{
+			if (m_models[m] && m_models[m]->HasSkeleton())
+			{
+				m_models[m]->DispatchSkinning(
+					dxrCmdList.Get(),
+					m_pipeline.GetSkinningRootSignature(),
+					m_pipeline.GetSkinningPSO(),
+					currentIndex);
+			}
+		}
 
 		UpdateBLAS(dxrCmdList.Get());
 		UpdateTLAS(dxrCmdList.Get(), currentIndex);

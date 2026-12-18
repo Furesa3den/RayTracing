@@ -47,7 +47,38 @@ VertexBuffer::VertexBuffer(size_t size, size_t stride, const void* pInitData) {
 	m_IsValid = true;
 }
 
+VertexBuffer* VertexBuffer::CreateUAV(size_t size, size_t stride) {
+	auto* vb = new VertexBuffer();
+	vb->m_IsUploadHeap = false;
+
+	auto prop = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
+	auto desc = CD3DX12_RESOURCE_DESC::Buffer(size, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+
+	// 初期状態はBLAS/ClosestHitが参照する
+	auto hr = g_Engine->Device()->CreateCommittedResource(
+		&prop,
+		D3D12_HEAP_FLAG_NONE,
+		&desc,
+		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+		nullptr,
+		IID_PPV_ARGS(vb->m_pBuffer.GetAddressOf())
+	);
+
+	if (FAILED(hr)) {
+		DebugLog("UAV頂点バッファリソースの生成に失敗\n");
+		return vb;
+	}
+
+	vb->m_View.BufferLocation = vb->m_pBuffer->GetGPUVirtualAddress();
+	vb->m_View.SizeInBytes = static_cast<UINT>(size);
+	vb->m_View.StrideInBytes = static_cast<UINT>(stride);
+	vb->m_IsValid = true;
+	return vb;
+}
+
 void VertexBuffer::Update(const void* data, size_t size){
+	if (!m_IsUploadHeap || !m_pBuffer) return; // DEFAULTヒープへの誤Mapを防止
+
 	void* pMapped = nullptr;
 	if (SUCCEEDED(m_pBuffer->Map(0, nullptr, &pMapped))){
 		memcpy(pMapped, data, size);
