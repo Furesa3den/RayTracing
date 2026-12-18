@@ -10,32 +10,16 @@
 #include <vector>
 #include <chrono>
 
+#include "Graphics/Light.h"
 #include "Objects/Camera.h"
+#include "Objects/Lights/SpotLightController.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  シェーダーテーブルの各レコードに書き込む定数（ローカルルートシグネチャ用）
 // ─────────────────────────────────────────────────────────────────────────────
-struct DirectionalLightCB
-{
-	XMFLOAT3 direction; // ライトの方向(正規化済み)
-	float intensity; // ライトの強度
-	XMFLOAT3 color;
-	float padding;
-};
 
-struct SpotLightCB
+struct alignas(256) RayTracingCB
 {
-	XMFLOAT3 position;
-	float range;
-	XMFLOAT3 direction; // ライトの方向(正規化済み)
-	float innerCos;
-	XMFLOAT3 color;
-	float outerCos;
-	float intensity; // ライトの強度
-	XMFLOAT3 padding;
-};
-
-struct alignas(256) RayTracingCB {
 	XMMATRIX ViewInv; // ビュー逆行列
 	XMMATRIX ProjInv; // プロジェクション逆行列
 	DirectionalLightCB DirLight;
@@ -80,7 +64,7 @@ private:
 	static constexpr UINT kSpotLightCount = 5u;
 	DirectionalLightCB m_dirLightCB = {};
 	SpotLightCB m_spotLightCB[kSpotLightCount] = {};
-	XMFLOAT3 m_spotLightTarget = {};
+	Objects::Lights::SpotLightControler m_spotLightCtrl;
 
 	// ── アクセラレーション構造 ────────────────────────────────────────────────
 	bool m_asDirty = false; // モデルが変形・移動したフレームだけtrueにする
