@@ -96,6 +96,7 @@ bool RayTracingScene::Init()
 
 	m_models[1] = new Objects::Models::LiveStage();
 	m_models[1]->SetScale(100.0f);
+	m_models[1]->SetPos(0.0f, 200.0f, -900.0f);
 	m_meshBase[1] = m_totalMeshes;
 	m_totalMeshes += static_cast<UINT>(m_models[1]->GetMeshes().size());
 
@@ -313,8 +314,9 @@ void RayTracingScene::Update()
 
 		if (stageMats.size() > 9)
 		{
-			stageMats[8].emissive = boosted;
-			stageMats[9].emissive = boosted;
+			stageMats[11].emissive = boosted;
+			stageMats[12].emissive = boosted;
+			stageMats[13].emissive = boosted;
 		}
 	}
 

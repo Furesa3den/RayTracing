@@ -19,6 +19,28 @@ namespace Objects::Models
 			.fabricFreq = 0.0f
 		};
 
+		constexpr MaterialParam kMatStageSub = {
+			.emissive = { 0.0f, 0.0f, 0.0f },
+			.roughness = 0.15f,
+			.metallic = 0.5f,
+			.specularScale = 0.00f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = { 0.0f, 0.0f, 0.0f },
+			.fabricFreq = 0.0f
+		};
+
+		constexpr MaterialParam kMatIron = {
+			.emissive = { 0.0f, 0.0f, 0.0f },
+			.roughness = 0.15f,
+			.metallic = 0.5f,
+			.specularScale = 0.75f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = { 0.0f, 0.0f, 0.0f },
+			.fabricFreq = 0.0f
+		};
+
 		constexpr MaterialParam kMatStickLight = {
 			.emissive = {0.1f, 0.5f, 0.1f},
 			.roughness = 0.15f,
@@ -63,23 +85,39 @@ namespace Objects::Models
 			.fabricFreq = 0.0f
 		};
 
+		constexpr MaterialParam kMatSpotLight = {
+			.emissive = { 1.5f, 1.5f, 1.5f },
+			.roughness = 0.15f,
+			.metallic = 0.3f,
+			.specularScale = 0.1f,
+			.sheen = 0.0f,
+			.wrap = 0.0f,
+			.sheenColor = { 0.0f, 0.0f, 0.0f },
+			.fabricFreq = 0.0f
+		};
+
 		constexpr MeshConfig kMeshConfig[] = {
-			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageMain},
+			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageMain },
+			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatIron },
 			{L"assets/models/LiveStage/Texture/Tex_C01_ScreenBack.jpg", kMatScreen, ShaderType::Monitor},
-			{L"assets/models/LiveStage/Texture/Tex_C03_ScreenFront02.jpg", kMatScreen, ShaderType::Monitor},
-			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen, ShaderType::Monitor},
-			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen, ShaderType::Monitor},
-			{L"assets/models/LiveStage/Texture/Tex_B_StickLight.jpg", kMatStickLight, ShaderType::Emissive},
-			{L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatSticker},
-			{L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatSticker},
-			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive},
-			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive},
+			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageSub },
+			{L"assets/models/LiveStage/Texture/Tex_C03_ScreenFront02.jpg", kMatScreen, ShaderType::Monitor },
+			{L"assets/models/LiveStage/Texture/Tex_C02_ScreenFront01.jpg", kMatScreen, ShaderType::Monitor },
+			{L"assets/models/LiveStage/Texture/Tex_C04_ScreenCelling.jpg", kMatScreen, ShaderType::Monitor },
+			{L"assets/models/LiveStage/Texture/Tex_A_Main.jpg", kMatStageSub },
+			{L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStickLight, ShaderType::Emissive },
+			{ L"assets/models/LiveStage/Texture/Tex_C05_StickerCelling.jpg", kMatSticker },
+			{ L"assets/models/LiveStage/Texture/Tex_C06_StickerStage.jpg", kMatSticker },
+			{ L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive },
+			{ L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive },
+			{ L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatStageLight, ShaderType::Emissive },
+			{ L"assets/models/LiveStage/Texture/Tex_D_Light.jpg", kMatSpotLight, ShaderType::Emissive },
 		};
 	}
 
 
 	LiveStage::LiveStage()
-		: Model(L"assets/models/LiveStage/LiveStage.fbx", false, true)
+		: Model(L"assets/models/LiveStage/LiveStage.fbx", false, true, true)
 	{
 		for (int i = 0; i < m_meshes.size(); i++)
 		{
