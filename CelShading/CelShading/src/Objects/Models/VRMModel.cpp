@@ -59,38 +59,65 @@ namespace Objects::Models {
 			.sheenColor = { 1.0f, 1.0f, 1.0f },
 			.fabricFreq = 800.0f
 		};
+
+		constexpr MeshConfig kAliciaMeshConfig[] = {
+			{ L"肌・上半身",
+				kMatSkin, ShaderType::Skin },
+			{ L"ハーネス",
+				kMatClothing, ShaderType::Cloth },
+			{ L"ワンピース上部",
+				kMatClothing, ShaderType::Cloth },
+			{ L"肌・下半身・靴",
+				kMatSkin, ShaderType::Skin },
+			{ L"ニーハイ",
+				kMatClothing, ShaderType::Cloth },
+			{ L"ワンピース下部",
+				kMatClothing, ShaderType::Cloth },
+			{ L"ワンピーススカート内側",
+				kMatClothing, ShaderType::Cloth },
+			{ L"ワンピース外スカート内側",
+				kMatClothing, ShaderType::Cloth },
+			{ L"ワンピースリボン",
+				kMatClothing, ShaderType::Cloth },
+			{ L"瞳",
+				kMatEye, ShaderType::Eye },
+			{ L"肌・顔",
+				kMatSkin, ShaderType::Skin },
+			{ L"白目",
+				kMatEye, ShaderType::Eye },
+			{ L"まつ毛",
+				kMatHair },
+			{ L"髪",
+				kMatHair, ShaderType::Hair },
+			{ L"前髪",
+				kMatHair, ShaderType::Hair },
+			{ L"リボン",
+				kMatRibon, ShaderType::Cloth },
+			{ L"頭皮(髪)",
+				kMatHair, ShaderType::Hair },
+			{ L"チョーカー",
+				kMatRibon, ShaderType::Cloth },
+			{ L"",
+				kMatEmisive },
+			{ L"",
+				kMatEmisive },
+		};
 	}
 
 
 	VRMModel::VRMModel(const wchar_t* filePath, bool loadBones)
 		: Model(filePath, false, true, loadBones)
 	{
-		// 優先度順にルールを定義
-		const std::vector<ShaderRule> rules = {
-			{ { "eye", "iris", "pupil", "hitomi", "highlight" }, ShaderType::Eye, kMatEye },
-			{ { "hair", "kami", "bang" }, ShaderType::Hair, kMatHair },
-			{ { "skin", "body", "face", "hada", "brow", "lash", "mouth" }, ShaderType::Skin, kMatSkin },
-			{ { "cloth", "wear", "tops", "bottom", "skirt", "ribbon", "shoe", "dress", "fuku" }, ShaderType::Cloth, kMatClothing },
-		};
-
-		for (size_t i = 0; i < m_meshes.size(); ++i) {
-			std::string target = m_meshes[i].MaterialName + " " + m_meshes[i].Name;
-			std::transform(target.begin(), target.end(), target.begin(),
-				[](unsigned char c) {return static_cast<char>(std::tolower(c));});
-
-			bool matched = false;
-			for (const auto& rule : rules) {
-				for (const auto& kw : rule.keywords) {
-					if (target.find(kw) != std::string::npos) {
-						m_shaderTypes[i] = rule.shaderType;
-						m_materialParams[i] = rule.material;
-						matched = true;
-						break;
-					}
-				}
-				if (matched) break;
+		for (int i = 0; i < m_meshes.size(); i++)
+		{
+			if (i < std::size(kAliciaMeshConfig)) {
+				m_materialParams[i] = kAliciaMeshConfig[i].material;
+				m_shaderTypes[i] = kAliciaMeshConfig[i].shaderType;
 			}
-			if (!matched) m_shaderTypes[i] = ShaderType::Default;
+			else {
+				m_materialParams[i] = kMatSkin;
+				m_shaderTypes[i] = ShaderType::Default;
+			}
 		}
 	}
 }

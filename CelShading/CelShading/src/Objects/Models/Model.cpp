@@ -2,10 +2,12 @@
 #include "Core/App.h"
 #include "Objects/Models/Model.h"
 #include "Objects/AssimpLoader.h"
+#include "Objects/Models/VRMAnimationLoader.h"
 #include "Graphics/Texture2D.h"
 
 #include <filesystem>
 #include <algorithm>
+#include <cwctype>
 #include <cfloat>
 #include <cmath>
 #include <cstring>
@@ -257,10 +259,24 @@ namespace Objects {
 
 	bool Model::LoadAnimation(const wchar_t* filePath)
 	{
-		AssimpLoader loader;
-		if (!loader.LoadAnimation(filePath, m_animation))
+		std::wstring ext = fs::path(filePath).extension().wstring();
+		std::transform(ext.begin(), ext.end(), ext.begin(), ::towlower);
+
+		if (ext == L".vrma")
 		{
-			return false;
+			// VRMA はヒューマノイドボーン経由でこのモデルのスケルトンへリターゲットする
+			if (!VRMAnimationLoader::Load(filePath, modelFile, m_skeleton, m_animation))
+			{
+				return false;
+			}
+		}
+		else
+		{
+			AssimpLoader loader;
+			if (!loader.LoadAnimation(filePath, m_animation))
+			{
+				return false;
+			}
 		}
 
 		m_animTime = 0.0f;
