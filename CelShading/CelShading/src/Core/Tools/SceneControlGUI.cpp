@@ -1,5 +1,5 @@
 #include "Core/Tools/SceneControlGUI.h"
-#include "Objects/Models/Model.h"
+#include "Objects/Models/ModelBase.h"
 #include "Objects/Lights/SpotLightController.h"
 #include "imgui.h"
 #include <algorithm>
@@ -21,7 +21,7 @@ namespace Tools{
 		constexpr const char* kColorModeNames[] = { "Constant", "LerpTwoColor", "HueCycle" };
 	}
 
-	void SceneControlGUI::Draw(Objects::Model* animModel, Objects::Lights::SpotLightController& spotCtrl){
+	void SceneControlGUI::Draw(Objects::ModelBase* animModel, Objects::Lights::SpotLightController& spotCtrl){
 		if (!m_visible) return;
 
 		ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_FirstUseEver);
@@ -41,7 +41,7 @@ namespace Tools{
 		ImGui::End();
 	}
 
-	void SceneControlGUI::DrawAnimationSection(Objects::Model* animModel){
+	void SceneControlGUI::DrawAnimationSection(Objects::ModelBase* animModel){
 		if (!ImGui::CollapsingHeader("Animation", ImGuiTreeNodeFlags_DefaultOpen)) return;
 
 		if(!animModel || !animModel->HasSkeleton()){

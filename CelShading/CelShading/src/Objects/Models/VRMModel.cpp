@@ -1,6 +1,9 @@
 #include "Objects/Models/VRMModel.h"
+#include "Objects/Models/VRMAnimationLoader.h"
 
 #include <algorithm>
+#include <cwctype>
+#include <filesystem>
 
 namespace Objects::Models {
 	namespace
@@ -106,7 +109,7 @@ namespace Objects::Models {
 
 
 	VRMModel::VRMModel(const wchar_t* filePath, bool loadBones)
-		: Model(filePath, false, true, loadBones)
+		: ModelBase(filePath, false, true, loadBones)
 	{
 		for (int i = 0; i < m_meshes.size(); i++)
 		{
@@ -119,5 +122,17 @@ namespace Objects::Models {
 				m_shaderTypes[i] = ShaderType::Default;
 			}
 		}
+	}
+
+	bool VRMModel::LoadAnimationClip(const wchar_t* filePath, AnimationClip& outClip)
+	{
+		std::wstring ext = std::filesystem::path(filePath).extension().wstring();
+		std::transform(ext.begin(), ext.end(), ext.begin(), ::towlower);
+
+		if (ext == L".vrma") {
+			// VRMA はヒューマノイドボーン経由でこのモデルのスケルトンへリターゲットする
+			return VRMAnimationLoader::Load(filePath, modelFile, m_skeleton, outClip);
+		}
+		return ModelBase::LoadAnimationClip(filePath, outClip);
 	}
 }

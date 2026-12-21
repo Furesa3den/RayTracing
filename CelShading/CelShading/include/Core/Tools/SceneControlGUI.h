@@ -2,21 +2,21 @@
 #include <cstddef>
 
 namespace Objects{
-	class Model;
+	class ModelBase;
 	namespace Lights { class SpotLightController; }
 }
 
 namespace Tools{
 	class SceneControlGUI {
 	public:
-		void Draw(Objects::Model* animModel, Objects::Lights::SpotLightController& spotCtrl);
+		void Draw(Objects::ModelBase* animModel, Objects::Lights::SpotLightController& spotCtrl);
 
 		void Toggle();
 		void SetVisible(bool visible);
 		bool IsVisible() const;
 
 	private:
-		void DrawAnimationSection(Objects::Model* animModel);
+		void DrawAnimationSection(Objects::ModelBase* animModel);
 		void DrawSpotLightSection(Objects::Lights::SpotLightController& spotCtrl);
 
 	private:
