@@ -111,6 +111,88 @@ float ComputeSoftDiffuse(float rawNdotL, float softness)
 }
 
 //――――――――――――――――――――――――――――――――――
+// スポットライトの情報確認
+//――――――――――――――――――――――――――――――――――
+bool TrySampleSpotLight(float3 worldPos, SpotLight light, out SpotLightSample sample)
+{
+    sample = (SpotLightSample) 0;
+    
+    if (light.Intensity <= 0.0f)
+        return false;
+    
+    float3 toLight = light.Position - worldPos;
+    float distSq = dot(toLight, toLight);
+    if (distSq > light.Range * light.Range || distSq < EPSILON)
+        return false;
+    
+    float distance = sqrt(distSq);
+    float3 L = toLight / distance;
+    
+    float theta = dot(-L, light.Direction);
+    if (theta < light.OuterCos)
+        return false;
+    
+    float distAtten = saturate(1.0f - (distance / light.Range));
+    distAtten *= distAtten;
+    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
+    
+    float atten = distAtten * spotAtten;
+    if (atten < LIGHT_MIN_ATTEN)
+        return false;
+    
+    sample.L = L;
+    sample.Distance = distance;
+    sample.Atten = atten;
+    
+    return true;
+}
+
+//――――――――――――――――――――――――――――――――――
+// 2次(反射)レイ用の軽量ライティング（シャドウレイなし）
+//――――――――――――――――――――――――――――――――――
+float3 EvaluateReflectionDirectionalLight(SurfaceInfo surface, DirectionalLight light)
+{
+    if (light.Intensity <= 0.0f) return 0.0f.xxx;
+    
+    float wrap = max(surface.Material.wrap, 0.0f);
+    float rawNdotL = dot(surface.Normal, -light.Direction);
+    if (rawNdotL <= -wrap) return 0.0f.xxx;
+
+    float ndotl = ComputeWrapDiffuse(rawNdotL, wrap);
+    return surface.Albedo * (1.0f - surface.Material.metallic) * light.Color * (light.Intensity * ndotl);
+}
+
+float3 EvaluateReflectionSpotLight(SurfaceInfo surface, SpotLight light)
+{
+    SpotLightSample s;
+    if (!TrySampleSpotLight(surface.WorldPos, light, s)) return 0.0f.xxx;
+    
+    float wrap = max(surface.Material.wrap, 0.0f);
+    float rawNdotL = dot(surface.Normal, s.L);
+    if (rawNdotL <= -wrap) return 0.0f.xxx;
+    
+    // 肌・服はwrapにより柔らかい拡散光、ステージ面(wrap=0)は通常のLambertになる
+    float ndotl = ComputeWrapDiffuse(rawNdotL, wrap);
+    float3 diffuse = surface.Albedo * (1.0f - surface.Material.metallic) * ndotl;
+    
+    // 簡易鏡面ハイライト(髪や金属の艶を反射内にも残す)
+    float3 specular = 0.0f.xxx;
+    if (rawNdotL > 0.0f && surface.Material.specularScale > 0.0f)
+    {
+        float3 H = normalize(s.L + surface.ViewDir);
+        float NdotH = max(dot(surface.Normal, H), 0.0f);
+        float smoothness = 1.0f - surface.Material.roughness;
+        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float3 specColor = lerp(1.0f.xxx, surface.Albedo, surface.Material.metallic);
+        float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
+        specular = specColor * pow(max(NdotH, POW_MIN_EPSILON), shininess)
+                * specNorm * smoothness * surface.Material.specularScale * rawNdotL;
+    }
+    return (diffuse + specular) * light.Color * (light.Intensity * s.Atten);
+
+}
+
+//――――――――――――――――――――――――――――――――――
 // アンビエントライト(平行光源)の計算
 //――――――――――――――――――――――――――――――――――
 float3 EvaluateDirectionalLight(
@@ -130,39 +212,6 @@ float3 EvaluateDirectionalLight(
     if (TraceShadowRay(scene, surface.WorldPos, surface.Normal, toLight, RAY_TMAX)) return 0.0f.xxx;
     
     return surface.Albedo * light.Color * light.Intensity * NdotL;
-}
-
-//――――――――――――――――――――――――――――――――――
-// スポットライトの情報確認
-//――――――――――――――――――――――――――――――――――
-bool TrySampleSpotLight(float3 worldPos, SpotLight light, out SpotLightSample sample)
-{
-    sample = (SpotLightSample) 0;
-    
-    if (light.Intensity <= 0.0f) return false;
-    
-    float3 toLight = light.Position - worldPos;
-    float distSq = dot(toLight, toLight);
-    if (distSq > light.Range * light.Range || distSq < EPSILON) return false;
-    
-    float distance = sqrt(distSq);
-    float3 L = toLight / distance;
-    
-    float theta = dot(-L, light.Direction);
-    if (theta < light.OuterCos) return false;
-    
-    float distAtten = saturate(1.0f - (distance / light.Range));
-    distAtten *= distAtten;
-    float spotAtten = smoothstep(light.OuterCos, light.InnerCos, theta);
-    
-    float atten = distAtten * spotAtten;
-    if (atten < LIGHT_MIN_ATTEN) return false;
-    
-    sample.L = L;
-    sample.Distance = distance;
-    sample.Atten = atten;
-    
-    return true;
 }
 
 //――――――――――――――――――――――――――――――――――

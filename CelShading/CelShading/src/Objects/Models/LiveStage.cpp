@@ -33,8 +33,8 @@ namespace Objects::Models
 		constexpr MaterialParam kMatIron = {
 			.emissive = { 0.0f, 0.0f, 0.0f },
 			.roughness = 0.15f,
-			.metallic = 0.5f,
-			.specularScale = 0.75f,
+			.metallic = 0.35f,
+			.specularScale = 0.00f,
 			.sheen = 0.0f,
 			.wrap = 0.0f,
 			.sheenColor = { 0.0f, 0.0f, 0.0f },

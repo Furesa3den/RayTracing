@@ -28,7 +28,7 @@ namespace Objects::Lights
 			.range = 10000.0f,
 			.innerDeg = 8.5f,
 			.outerDeg = 10.0f,
-			.intensity = 0.22f,
+			.intensity = 0.50f,
 		};
 		m_baseDescs[1] = SpotLightDesc{
 			.position = {-750.0f, 450.0f, 1000.0f},

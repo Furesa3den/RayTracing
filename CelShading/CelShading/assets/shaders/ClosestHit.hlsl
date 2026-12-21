@@ -24,9 +24,9 @@
 // ── ジオメトリ / 反射レイ用定数 ────────────────────────────────────────────
 static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3頂点×uint32)
 static const uint MAX_REFLECTION_DEPTH = 1u; // 鏡面反射のレイの最大回帰回数
-static const float REFLECT_NORMAL_BIAS = 0.05f; // 反射レイの自己交差を防ぐ法線オフセット
-static const float REFLECT_ROUGHNESS_MAX = 0.45f; // これより粗い面は鏡面反射レイを撃たない
-static const float REFLECT_EFFECTIVE_MIN = 0.03f; // フレネル込みの実強度がこの値未満なら撃たない
+static const float REFLECT_NORMAL_BIAS = 0.01f; // 反射レイの自己交差を防ぐ法線オフセット
+static const float REFLECT_ROUGHNESS_MAX = 0.65f; // これより粗い面は鏡面反射レイを撃たない
+static const float REFLECT_EFFECTIVE_MIN = 0.010f; // フレネル込みの実強度がこの値未満なら撃たない
 
 // ── 診断用 (DEBUG_VIEW) 定数 ───────────────────────────────────────────────
 static const float GOLDEN_RATIO_CONJUGATE = 0.61803398875f; // 色相を均等にずらす黄金比の共役
@@ -104,6 +104,13 @@ float4 EvaluateDebugView(HitSurface hit)
     return (HitKind() == HIT_KIND_TRIANGLE_FRONT_FACE)
         ? DEBUG_FRONT_FACE_COLOR
         : DEBUG_BACK_FACE_COLOR;
+#elif DEBUG_VIEW == 5
+    // ワールド法線の可視化
+    return float4(hit.Normal * 0.5f+ 0.5f, 1.0f);
+#elif DEBUG_VIEW == 6
+    // 反射方向の可視化
+    float3 r = reflect(WorldRayDirection(), hit.Normal);
+    return float4(r * 0.5f + 0.5f, 1.0f);
 #else
     return float4(hit.Albedo, 1.0f);
 #endif
@@ -207,38 +214,6 @@ void FinalizeHitPayload(float3 color, float3 worldPos, inout RayPayload payload)
     payload.HitDistance = RayTCurrent();
 }
 
-// 1次レイの共通前処理
-// 2次(反射)レイやデバッグ表示の場合はここで完結させfalseを返す
-bool BeginPrimaryHit(
-    BuiltInTriangleIntersectionAttributes attr,
-    inout RayPayload payload,
-    out HitSurface hit,
-    bool modulateEmissive = false)
-{
-    bool isPrimary = (payload.Depth == 0u);
-    hit = FetchHitSurface(attr, isPrimary);
-    
-    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
-    // シャドウレイは撃たない
-    if (!isPrimary)
-    {
-        float3 emissive = modulateEmissive
-            ? (hit.Albedo * GetCurrentMaterial().emissive)
-            : GetCurrentMaterial().emissive;
-        float3 reflColor = hit.Albedo * g_AmbientColor + emissive;
-        FinalizeHitPayload(reflColor, hit.WorldPos, payload);
-        return false;
-    }
-    
-#if DEBUG_VIEW != 0
-    payload.Color = EvaluateDebugView(hit);
-    payload.HitDistance = RayTCurrent();
-    return false;
-#endif
-    
-    return true;
-}
-
 // HitSurfaceからライティング用のSurfaceInfoを構築
 SurfaceInfo MakeSurfaceInfo(HitSurface hit)
 {
@@ -253,6 +228,51 @@ SurfaceInfo MakeSurfaceInfo(HitSurface hit)
     surface.Material = GetCurrentMaterial();
     
     return surface;
+}
+
+// 1次レイの共通前処理
+// 2次(反射)レイやデバッグ表示の場合はここで完結させfalseを返す
+bool BeginPrimaryHit(
+    BuiltInTriangleIntersectionAttributes attr,
+    inout RayPayload payload,
+    out HitSurface hit,
+    bool modulateEmissive = false,
+    bool applyLighting = true)
+{
+    bool isPrimary = (payload.Depth == 0u);
+    hit = FetchHitSurface(attr, isPrimary);
+    
+    // 反射レイ(2次レイ)は軽量シェーディングで即リターン
+    // シャドウレイは撃たない
+    if (!isPrimary)
+    {
+        SurfaceInfo surface = MakeSurfaceInfo(hit);
+        float3 emissive = modulateEmissive
+            ? (hit.Albedo * GetCurrentMaterial().emissive)
+            : GetCurrentMaterial().emissive;
+        float3 reflColor = surface.Albedo * g_AmbientColor + emissive;
+        if (applyLighting)
+        {
+            reflColor += EvaluateReflectionDirectionalLight(surface, g_DirLight);
+            
+            [unroll]
+            for(uint i = 0; i < SPOT_LIGHT_COUNT; ++i)
+            {
+                reflColor += EvaluateReflectionSpotLight(surface, g_spotLight[i]);
+            }
+        }
+                
+        FinalizeHitPayload(reflColor, hit.WorldPos, payload);
+        return false;
+    }
+    
+#if DEBUG_VIEW != 0
+    payload.Color = EvaluateDebugView(hit);
+    payload.HitDistance = RayTCurrent();
+    return false;
+#endif
+    
+    return true;
 }
 
 // 環境光 + 自己発光 + 平行光源(Default / Skin / Hair / Cloth 共通)
@@ -289,6 +309,7 @@ float3 EvaluateReflection(SurfaceInfo surface, uint currentDepth)
     float3 reflWeight = fresnel * reflectStrength;
     float maxReflWeight = max(reflWeight.r, max(reflWeight.g, reflWeight.b));
     
+    // 実強度によるアーリーリターン
     if (maxReflWeight <= REFLECT_EFFECTIVE_MIN) return 0.0f.xxx;
     
     // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度確保)
@@ -484,7 +505,7 @@ void ClosestHit_Monitor(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {
     HitSurface hit;
-    if (!BeginPrimaryHit(attr, payload, hit, true)) return;
+    if (!BeginPrimaryHit(attr, payload, hit, true, false)) return;
     
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface = MakeSurfaceInfo(hit);
