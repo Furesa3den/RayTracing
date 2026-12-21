@@ -43,6 +43,7 @@ namespace Tools{
 			bool vsyncEnabled = true;
 			bool tearingSupported = false;
 			std::function<void(bool)> onVSyncChanged;
+			std::function<void()> onDrawCustomGui;
 		};
 
 	public:
@@ -53,10 +54,11 @@ namespace Tools{
 
 		// ウィンドウメッセージをImGuiに渡す
 		// GUI上の操作としてマウス入力を消費した場合はtrueを返す
-		bool ProcessMessage(UINT msg, WPARAM wp, LPARAM lp);
+		bool ProcessMessage(UINT msg, WPARAM wp, LPARAM lp, bool hasCustomGui = false);
 
 		// 計測を更新してオーバーレイを描画する(非表示は何もしない)
 		void Draw(const DrawDesc& desc);
+		void CreatePerformanceGUI(const DrawDesc& desc);
 
 		void Toggle();
 		void SetVisible(bool visible);

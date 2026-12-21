@@ -98,6 +98,12 @@ namespace Objects::Lights
 		const std::array<SpotLightCB, kMaxLights>& GetLightsCB() const;
 		void CopyTo(SpotLightCB* dst, size_t count) const;
 
+	public: // ゲッター
+		const SpotLightDesc& GetBaseDesc(size_t index) const;
+		const SpotAnimTrack& GetAnimTrack(size_t index) const;
+		float GetTimeScale() const;
+		float GetTime() const;
+
 	private:
 		void EvaluateAll();
 		static DirectX::XMFLOAT3 ComputeDirection(const DirectX::XMFLOAT3& from, const DirectX::XMFLOAT3& to);

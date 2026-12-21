@@ -36,6 +36,8 @@ ComPtr<ID3D12Resource> RayTracingScene::CreateBuffer(
 
 RayTracingScene::~RayTracingScene()
 {
+	if (g_Engine) g_Engine->SetCustomGuiCallback(nullptr);
+
 	// 永続マップしていたUpload/ReadbackバッファをUnmap
 	for (UINT f = 0; f < Engine::FRAME_BUFFER_COUNT; ++f)
 	{
@@ -89,7 +91,6 @@ bool RayTracingScene::Init()
 	m_models[0] = new Objects::Models::VRMModel(L"assets/models/Alicia/AliciaSolid.vrm", true);
 	m_models[0]->SetScale(100.0f);
 	m_models[0]->SetRotDeg(0.0f, 180.0f, 0.0f);
-	//m_models[0] = new Objects::Models::Alicia();
 	//m_models[0]->LoadAnimation(L"assets/anim/Dance_01_Alicia.fbx");
 	m_models[0]->LoadAnimation(L"assets/anim/RabitHole.vrma");
 	m_meshBase[0] = m_totalMeshes;
@@ -229,6 +230,10 @@ bool RayTracingScene::Init()
 
 	m_prevTime = std::chrono::steady_clock::now();
 
+	g_Engine->SetCustomGuiCallback([this]() {
+		m_sceneGui.Draw(m_models[0], m_spotLightCtrl);
+	});
+
 	DebugLog("レイトレーシングシーンの初期化に成功\n");
 	return true;
 }
@@ -245,17 +250,18 @@ void RayTracingScene::Update()
 	if (deltaTime > 0.1f) deltaTime = 0.1f;
 	m_elapsedTime += deltaTime;
 
+	const auto& input = g_Engine->GetInput();
 	auto currentIndex = g_Engine->CurrentBackBufferIndex();
 
 	// モーション再生&スキニング
 	for (UINT m = 0; m < kModelCount; ++m)
 	{
 		if(m_models[m] && m_models[m]->HasSkeleton()){
-			m_asDirty = m_models[m]->UpdateAnimation(deltaTime, currentIndex);
+			m_asDirty |= m_models[m]->UpdateAnimation(deltaTime, currentIndex);
 		}
 	}
 
-	const auto& input = g_Engine->GetInput();
+	if (input.IsKeyTriggered(VK_F3)) m_sceneGui.Toggle();
 
 	float wheel = input.GetMouseWheel();
 	if (wheel != 0.0f)
@@ -314,7 +320,7 @@ void RayTracingScene::Update()
 			emissiveColor.z * kStageLightBoost * gain
 		};
 
-		if (stageMats.size() > 9)
+		if (stageMats.size() > 13)
 		{
 			stageMats[11].emissive = boosted;
 			stageMats[12].emissive = boosted;

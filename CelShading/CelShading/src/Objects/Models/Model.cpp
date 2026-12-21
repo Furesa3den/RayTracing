@@ -281,6 +281,8 @@ namespace Objects {
 
 		m_animTime = 0.0f;
 		m_hasAnim = true;
+		m_animPaused = false;
+		m_animPoseDirty = true;
 
 #ifdef _DEBUG
 		// モデル側と一致したチャンネル数を確認(0件ならボーン名不一致)
@@ -520,19 +522,75 @@ namespace Objects {
 	bool Model::UpdateAnimation(float deltaTime, UINT frameIndex){
 		if (!m_hasAnim || m_animation.Duration <= 0.0f) return false;
 
-		const float prevTime = m_animTime;
-		m_animTime += deltaTime * m_animation.TicksPerSecond;
-		if (m_loopAnim) {
-			m_animTime = std::fmod(m_animTime, m_animation.Duration);
-		}
-		else if (m_animTime > m_animation.Duration) {
-			m_animTime = m_animation.Duration;
+		bool dirty = m_animPoseDirty;
+		m_animPoseDirty = false;
+
+		if(!m_animPaused && m_animSpeed> 0.0f){
+			const float prevTime = m_animTime;
+			m_animTime += deltaTime * m_animation.TicksPerSecond * m_animSpeed;
+			if (m_loopAnim) {
+				m_animTime = std::fmod(m_animTime, m_animation.Duration);
+				if (m_animTime < 0.0f) m_animTime += m_animation.Duration;
+			}
+			else if (m_animTime > m_animation.Duration) {
+				m_animTime = m_animation.Duration;
+				m_animPaused = true;
+			}
+
+			if (m_animTime != prevTime) dirty = true;
 		}
 
-		if (m_animTime == prevTime) return false;
+		if (!dirty) return false;
 
 		UpdateBoneMatrices(frameIndex);
 		return true;
+	}
+
+#pragma endregion
+
+#pragma region アニメーション制御
+	void Model::SetAnimPaused(bool paused){
+		// 非ループで終端に達している状態で再生を押したら先頭から再生し直す
+		if(!paused && !m_loopAnim && m_animTime >= m_animation.Duration){
+			m_animTime = 0.0f;
+			m_animPoseDirty = true;
+		}
+		m_animPaused = paused;
+	}
+
+	void Model::SetAnimLoop(bool loop) { m_loopAnim = loop; }
+
+	void Model::SetAnimSpeed(float speed) { m_animSpeed = (std::max)(speed, 0.0f); }
+
+	void Model::SetAnimTimeSec(float timeSec){
+		if (!HasAnimation()) return;
+		const float ticks = std::clamp(timeSec * m_animation.TicksPerSecond, 0.0f, m_animation.Duration);
+		if(ticks != m_animTime){
+			m_animTime = ticks;
+			m_animPoseDirty = true;
+		}
+	}
+	void Model::ResetAnimation(){
+		m_animTime = 0.0f;
+		m_animPoseDirty = true;
+	}
+
+	bool Model::IsAnimPaused() const { return m_animPaused; }
+
+	bool Model::IsAnimLoop() const { return m_loopAnim; }
+
+	float Model::GetAnimSpeed() const { return m_animSpeed; }
+
+	float Model::GetAnimTimeSec() const{
+		return (m_animation.TicksPerSecond > 0.0f)
+			? (m_animTime / m_animation.TicksPerSecond)
+			: 0.0f;
+	}
+	
+	float Model::GetAnimDurationSec() const{
+		return (m_animation.TicksPerSecond > 0.0f)
+			? (m_animation.Duration / m_animation.TicksPerSecond)
+			: 0.0f;
 	}
 
 #pragma endregion
@@ -557,6 +615,10 @@ namespace Objects {
 
 	const Skeleton& Model::GetSkeleton() const { return m_skeleton; }
 
+	const std::string& Model::GetAnimationName() const { return m_animation.Name; }
+
 	bool Model::HasSkeleton() const { return !m_skeleton.Bones.empty(); }
+
+	bool Model::HasAnimation() const { return m_hasAnim && m_animation.Duration > 0.0f; }
 
 }

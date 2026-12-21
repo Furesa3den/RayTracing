@@ -305,4 +305,17 @@ namespace Objects::Lights
 	bool SpotLightController::IsPaused() const { return m_paused; }
 	void SpotLightController::SetTimeScale(float scale) { m_timeScale = scale; }
 	void SpotLightController::ResetTime() { m_time = 0.0f; }
+
+	const SpotLightDesc& SpotLightController::GetBaseDesc(size_t index) const{
+		static const SpotLightDesc kDummy{};
+		return (index < kMaxLights) ? m_baseDescs[index] : kDummy;
+	}
+
+	const SpotAnimTrack& SpotLightController::GetAnimTrack(size_t index) const{
+		static const SpotAnimTrack kDummy{};
+		return (index < kMaxLights) ? m_tracks[index] : kDummy;
+	}
+
+	float SpotLightController::GetTimeScale() const { return m_timeScale; }
+	float SpotLightController::GetTime() const { return m_time; }
 }

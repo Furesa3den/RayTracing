@@ -45,6 +45,7 @@ public:
 
 	void DrawPerformanceGUI(); // パフォーマンス計測&GUI描画
 	void TogglePerformanceGUI(); // 表示・非表示の切り替え
+	void SetCustomGuiCallback(std::function<void()> callback);
 	bool IsPerformanceGUIVisible() const;
 
 	void SetVSync(bool enabled);
@@ -115,6 +116,7 @@ private: // 描画ループで使用するもの
 private: // パフォーマンス計測・GUI用
 	static constexpr uint8_t kPerfToggleKey = VK_F1; // 表示切り替えキー
 	Tools::PerformanceGUI m_perfGui;
+	std::function<void()> m_customGuiCallback;
 
 private: // Vsync切り替え用
 	static constexpr uint8_t kVSyncToggleKey = VK_F2; // VSync切り替えキー

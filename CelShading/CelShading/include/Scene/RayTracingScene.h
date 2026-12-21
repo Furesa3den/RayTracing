@@ -1,6 +1,7 @@
 #pragma once
 #include "Scene/Scene.h"
 #include "Core/Engine.h"
+#include "Core/Tools/SceneControlGUI.h"
 #include "Objects/Objects.h"
 #include "Graphics/ConstantBuffer.h"
 #include "Graphics/DescriptorHeap.h"
@@ -159,6 +160,8 @@ private:
 
 	bool CreateRayCountBuffers();
 	void ReadbackRayStats(UINT currentIndex);
+
+	Tools::SceneControlGUI m_sceneGui;
 
 	// ── ヘルパー ──────────────────────────────────────────────────────────────
 	// GPU上にバッファを確保する汎用ヘルパー

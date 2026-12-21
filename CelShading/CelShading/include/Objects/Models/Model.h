@@ -68,6 +68,22 @@ namespace Objects
 		bool LoadAnimation(const wchar_t* filePath);
 		bool UpdateAnimation(float deltaTime, UINT frameIndex);
 
+	public: // アニメーション管理
+		void SetAnimPaused(bool paused);
+		bool IsAnimPaused() const;
+
+		void SetAnimLoop(bool loop);
+		bool IsAnimLoop() const;
+
+		void SetAnimSpeed(float speed);
+		float GetAnimSpeed() const;
+
+		float GetAnimTimeSec() const;
+		float GetAnimDurationSec() const;
+		void SetAnimTimeSec(float timeSec);
+		void ResetAnimation();
+
+	public: // ゲッター・判定
 		std::vector<Mesh>& GetMeshes();
 		std::vector<VertexBuffer*>& GetVertexBuffers();
 		std::vector<IndexBuffer*>& GetIndexBuffers();
@@ -75,8 +91,10 @@ namespace Objects
 		std::vector<MaterialParam>& GetMaterialParams();
 		std::vector<ShaderType>& GetShaderTypes();
 		const Skeleton& GetSkeleton() const;
+		const std::string& GetAnimationName() const;
 
 		bool HasSkeleton() const;
+		bool HasAnimation() const;
 
 	protected:
 		bool CreateVertexBuffer();
@@ -103,5 +121,10 @@ namespace Objects
 		float m_animTime = 0.0f;
 		bool m_hasAnim = false;
 		bool m_loopAnim = true;
+
+	protected: // アニメーション制御
+		float m_animSpeed = 1.0f;
+		bool m_animPaused = false;
+		bool m_animPoseDirty = false;
 	};
 }

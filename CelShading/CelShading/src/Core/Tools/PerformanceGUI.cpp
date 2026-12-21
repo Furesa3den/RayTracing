@@ -82,8 +82,8 @@ namespace Tools {
 		m_imguiReady = false;
 	}
 
-	bool PerformanceGUI::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp) {
-		if (!m_imguiReady || !m_visible) return false;
+	bool PerformanceGUI::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp, bool hasCustomGui) {
+		if (!m_imguiReady || (!m_visible && !hasCustomGui)) return false;
 
 		ImGui_ImplWin32_WndProcHandler(m_hWnd, msg, wp, lp);
 
@@ -93,6 +93,11 @@ namespace Tools {
 		if (io.WantCaptureMouse &&
 			(msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN
 				|| msg == WM_MBUTTONDOWN || msg == WM_MOUSEWHEEL))
+		{
+			return true;
+		}
+		if(io.WantCaptureKeyboard &&
+			(msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_CHAR))
 		{
 			return true;
 		}
@@ -164,15 +169,36 @@ namespace Tools {
 	}
 
 	void PerformanceGUI::Draw(const DrawDesc& desc){
-		// 非表示時は計測も描画も一切行わない
-		if (!m_visible || !m_imguiReady || desc.commandList == nullptr) return;
+		const bool drawPerf = m_visible;
+		const bool drawCustom = static_cast<bool>(desc.onDrawCustomGui);
 
-		UpdateMetrics();
+		// 非表示時は計測も描画も一切行わない
+		if (!m_imguiReady || desc.commandList == nullptr || (!drawPerf && !drawCustom)) return;
+
+		if(drawPerf) UpdateMetrics();
 
 		ImGui_ImplDX12_NewFrame();
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
 
+		if(drawPerf) CreatePerformanceGUI(desc);
+		
+		if (drawCustom) desc.onDrawCustomGui();
+
+		ImGui::Render();
+
+		// DXR 描画後に変わっている RTV・ヒープ・ビューポートを再設定してから描画
+		desc.commandList->OMSetRenderTargets(1, &desc.rtvHandle, FALSE, nullptr);
+		desc.commandList->RSSetViewports(1, &desc.viewport);
+		desc.commandList->RSSetScissorRects(1, &desc.scissorRect);
+
+		ID3D12DescriptorHeap* heaps[] = { m_pSrvHeap.Get() };
+		desc.commandList->SetDescriptorHeaps(1, heaps);
+
+		ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), desc.commandList);
+	}
+
+	void PerformanceGUI::CreatePerformanceGUI(const DrawDesc& desc){
 		// 右上に半透明のオーバーレイとして配置
 		const float winPosX = static_cast<float>(desc.width) - kWindowWidth - 10.0f;
 		ImGui::SetNextWindowPos(ImVec2(winPosX, 10.0f), ImGuiCond_FirstUseEver);
@@ -241,9 +267,9 @@ namespace Tools {
 			ImGui::Separator();
 
 			// 描画環境情報
-			if(ImGui::CollapsingHeader("Environment")){
+			if (ImGui::CollapsingHeader("Environment")) {
 				ImGui::TextWrapped("CPU : %s", m_cpuName.c_str());
-				if(m_cpuPhysicalCores > 0){
+				if (m_cpuPhysicalCores > 0) {
 					ImGui::Text("  Cores / Threads: %uC / %uT",
 						m_cpuPhysicalCores, m_cpuLogicalThreads);
 				}
@@ -268,18 +294,6 @@ namespace Tools {
 			}
 		}
 		ImGui::End();
-
-		ImGui::Render();
-
-		// DXR 描画後に変わっている RTV・ヒープ・ビューポートを再設定してから描画
-		desc.commandList->OMSetRenderTargets(1, &desc.rtvHandle, FALSE, nullptr);
-		desc.commandList->RSSetViewports(1, &desc.viewport);
-		desc.commandList->RSSetScissorRects(1, &desc.scissorRect);
-
-		ID3D12DescriptorHeap* heaps[] = { m_pSrvHeap.Get() };
-		desc.commandList->SetDescriptorHeaps(1, heaps);
-
-		ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), desc.commandList);
 	}
 
 	void PerformanceGUI::QueryHardwareInfo(ID3D12Device* device){

@@ -258,7 +258,7 @@ bool Engine::CopyToRenderTarget(ID3D12Resource* src, D3D12_RESOURCE_STATES srcSt
 
 void Engine::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp)
 {
-	if (m_perfGui.ProcessMessage(msg, wp, lp)) return;
+	if (m_perfGui.ProcessMessage(msg, wp, lp, static_cast<bool>(m_customGuiCallback))) return;
 
 	m_input.ProcessMessage(msg, wp, lp);
 }
@@ -625,11 +625,16 @@ void Engine::DrawPerformanceGUI(){
 	desc.vsyncEnabled = m_vsyncEnabled;
 	desc.tearingSupported = m_tearingSupported;
 	desc.onVSyncChanged = [this](bool enabled) { SetVSync(enabled); };
+	desc.onDrawCustomGui = m_customGuiCallback;
 
 	m_perfGui.Draw(desc);
 }
 
 void Engine::TogglePerformanceGUI() { m_perfGui.Toggle(); }
+
+void Engine::SetCustomGuiCallback(std::function<void()> callback) {
+	m_customGuiCallback = std::move(callback);
+}
 
 void Engine::SetRayStats(const PerformanceGUI::RayStats& stats) {
 	m_perfGui.SetRayStats(stats);
