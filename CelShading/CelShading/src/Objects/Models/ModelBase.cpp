@@ -15,6 +15,26 @@ namespace fs = std::filesystem;
 
 namespace
 {
+	std::string PathStemToUtf8(const std::wstring& pathStr) {
+		if (pathStr.empty()) return {};
+		const auto u8 = fs::path(pathStr).stem().u8string();
+		return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+	}
+
+	// "kMat"接頭辞がついている場合は省略して成形する
+	std::string FormatPreseName(const char* rawName, size_t fallbackIndex)
+	{
+		if (!rawName || rawName[0] == '\0') {
+			return "Material_" + std::to_string(fallbackIndex);
+		}
+
+		std::string_view sv(rawName);
+		if (sv.size() > 4 && sv.substr(0, 4) == "kMat") {
+			sv.remove_prefix(4);
+		}
+		return std::string(sv);
+	}
+
 	XMVECTOR SampleVectorKeys(
 		const std::vector<VectorKey>& keys,
 		float time,
@@ -168,6 +188,23 @@ namespace Objects {
 		);
 
 		m_shaderTypes.resize(m_meshes.size(), ShaderType::Default);
+
+		m_name = PathStemToUtf8(modelFile ? modelFile : L"");
+		if (m_name.empty()) m_name = "Model";
+
+		// ApplyMeshConfigsを呼ばない汎用モデル用の初期スロット
+		if (!m_meshes.empty()) {
+			MaterialSlot defaultSlot;
+			defaultSlot.name = "Default";
+			defaultSlot.param = m_materialParams[0];
+			defaultSlot.shaderTypeMask = (1u << static_cast<uint32_t>(ShaderType::Default));
+			defaultSlot.meshIndices.resize(m_meshes.size());
+			for (size_t i = 0; i < m_meshes.size(); ++i) {
+				defaultSlot.meshIndices[i] = i;
+			}
+			m_materialSlots.push_back(std::move(defaultSlot));
+		}
+
 	}
 
 	ModelBase::~ModelBase()
@@ -190,6 +227,58 @@ namespace Objects {
 		m_indexBuffers.clear();
 
 		m_textures.clear();
+	}
+
+	Models::VRMModel* ModelBase::AsVRMModel() { return nullptr; }
+	const Models::VRMModel* ModelBase::AsVRMModel() const { return nullptr; }
+
+	void ModelBase::ApplyMeshConfigs(
+		const MeshConfig* configs,
+		size_t configCount,
+		const MaterialBinding& fallbackMaterial,
+		ShaderType fallbackShader)
+	{
+		m_materialSlots.clear();
+		if (m_meshes.empty()) return;
+
+		for (size_t i = 0; i < m_meshes.size(); ++i) {
+			const bool inRange = (configs != nullptr) && (i < configCount);
+			const MaterialBinding& binding = inRange ? configs[i].material : fallbackMaterial;
+			const ShaderType shaderType = inRange ? configs[i].shaderType : fallbackShader;
+
+			m_materialParams[i] = binding.param;
+			m_shaderTypes[i] = shaderType;
+
+			const uint32_t typeBit = (1u << static_cast<uint32_t>(shaderType));
+
+			// 同一のマテリアル定数を参照する既存スロットを検索
+			auto it = std::find_if(m_materialSlots.begin(), m_materialSlots.end(),
+				[&](const MaterialSlot& slot)
+				{
+					if (binding.presetKey != nullptr) {
+						return slot.presetKey == binding.presetKey;
+					}
+					return slot.presetKey == nullptr
+						&& binding.name != nullptr
+						&& slot.name == FormatPreseName(binding.name, 0);
+				});
+
+			if (it != m_materialSlots.end()) {
+				it->meshIndices.push_back(i);
+				it->shaderTypeMask |= typeBit;
+			}
+			else {
+				MaterialSlot slot;
+				slot.name = FormatPreseName(binding.name, m_materialSlots.size());
+				slot.presetKey = binding.presetKey;
+				slot.param = binding.param;
+				slot.defaultParam = binding.param;
+				slot.meshIndices.push_back(i);
+				slot.shaderTypeMask = typeBit;
+				slot.userModified = false;
+				m_materialSlots.push_back(std::move(slot));
+			}
+		}
 	}
 
 #pragma region 読み込み
@@ -519,6 +608,64 @@ namespace Objects {
 		UpdateBoneMatrices(frameIndex);
 		return true;
 	}
+
+#pragma endregion
+
+#pragma region マテリアル管理
+	void ModelBase::SetName(std::string name) { m_name = std::move(name); }
+
+	int ModelBase::FindMaterialSlotIndex(std::string_view name) const {
+		if (name.size() > 4 && name.substr(0, 4) == "kMat") {
+			name.remove_prefix(4);
+		}
+		for (size_t i = 0; i < m_materialSlots.size(); ++i) {
+			if (m_materialSlots[i].name == name) return static_cast<int>(i);
+		}
+		return -1;
+	}
+
+	void ModelBase::SetMaterialSlotParam(
+		size_t slotIndex, const MaterialParam& param, bool markUserModified)
+	{
+		if (slotIndex >= m_materialSlots.size()) return;
+
+		auto& slot = m_materialSlots[slotIndex];
+		slot.param = param;
+		if (markUserModified) {
+			slot.userModified = true;
+		}
+
+		// 同じマテリアルを使用しているすべてのメッシュへ一括反映
+		for (size_t meshIdx : slot.meshIndices) {
+			if (meshIdx < m_materialParams.size()) {
+				m_materialParams[meshIdx] = param;
+			}
+		}
+	}
+
+	void ModelBase::ResetMaterialSlot(size_t slotIndex) {
+		if (slotIndex >= m_materialSlots.size()) return;
+
+		auto& slot = m_materialSlots[slotIndex];
+		slot.userModified = false;
+		SetMaterialSlotParam(slotIndex, slot.defaultParam, false);
+	}
+
+	void ModelBase::ResetAllMaterialSlots() {
+		for (size_t i = 0; i < m_materialSlots.size(); ++i) {
+			ResetMaterialSlot(i);
+		}
+	}
+
+	const std::string& ModelBase::GetName() const { return m_name; }
+	size_t ModelBase::GetMaterialSlotCount() const { return m_materialSlots.size(); }
+	const MaterialSlot& ModelBase::GetMaterialSlot(size_t slotIndex) const {
+		static const MaterialSlot kDummy{};
+		return slotIndex < m_materialSlots.size()
+			? m_materialSlots[slotIndex]
+			: kDummy;
+	}
+	
 
 #pragma endregion
 

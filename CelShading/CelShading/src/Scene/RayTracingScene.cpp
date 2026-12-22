@@ -231,7 +231,14 @@ bool RayTracingScene::Init()
 	m_prevTime = std::chrono::steady_clock::now();
 
 	g_Engine->SetCustomGuiCallback([this]() {
-		m_sceneGui.Draw(m_models[0], m_spotLightCtrl, m_reflBlurParams);
+		Tools::SceneControlContext guiCtx = {
+			.models = m_models,
+			.modelCount = kModelCount,
+			.animModel = m_models[0],
+			.spotCtrl = &m_spotLightCtrl,
+			.reflBlur = &m_reflBlurParams,
+		};
+		m_sceneGui.Draw(guiCtx);
 	});
 
 	DebugLog("レイトレーシングシーンの初期化に成功\n");
@@ -309,6 +316,23 @@ void RayTracingScene::Update()
 
 	if (m_models[1])
 	{
+		const int stageLightSlot = m_models[1]->FindMaterialSlotIndex("StageLight");
+		if (stageLightSlot >= 0 && !m_models[1]->GetMaterialSlot(static_cast<size_t>(stageLightSlot)).userModified) {
+			const XMFLOAT3 emissiveColor = HSVToLinearRGB(baseHue + 0.25f, 0.85f, 1.0f);
+			constexpr float kStageLightBoost = 1.3f; // HDRブルーム用の輝度倍率
+			const float luma = 0.2126f * emissiveColor.x + 0.7152f * emissiveColor.y + 0.0722f * emissiveColor.z;
+			const float gain = std::clamp(0.45f / (std::max)(luma, 0.08f), 0.7f, 2.2f);
+
+			MaterialParam mat = m_models[1]->GetMaterialSlot(static_cast<size_t>(stageLightSlot)).param;
+			mat.emissive = {
+				emissiveColor.x * kStageLightBoost * gain,
+				emissiveColor.y * kStageLightBoost * gain,
+				emissiveColor.z * kStageLightBoost * gain
+			};
+			m_models[1]->SetMaterialSlotParam(static_cast<size_t>(stageLightSlot), mat, false);
+		}
+
+
 		auto& stageMats = m_models[1]->GetMaterialParams();
 		const XMFLOAT3 emissiveColor = HSVToLinearRGB(baseHue + 0.25f, 0.85f, 1.0f);
 		constexpr float kStageLightBoost = 1.3f; // HDRブルーム用の輝度倍率

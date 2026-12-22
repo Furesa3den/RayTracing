@@ -3,6 +3,7 @@
 
 namespace Objects{
 	class ModelBase;
+	namespace Models { class VRMModel; }
 	namespace Lights { class SpotLightController; }
 }
 
@@ -16,12 +17,18 @@ namespace Tools{
 		float depthThreshold = 0.20f; // 相対深度差の許容上限
 	};
 
+	struct SceneControlContext
+	{
+		Objects::ModelBase* const* models = nullptr;
+		size_t modelCount = 0;
+		Objects::ModelBase* animModel = nullptr;
+		Objects::Lights::SpotLightController* spotCtrl = nullptr;
+		ReflectionBlurParams* reflBlur = nullptr;
+	};
+
 	class SceneControlGUI {
 	public:
-		void Draw(
-			Objects::ModelBase * animModel,
-			Objects::Lights::SpotLightController& spotCtrl,
-			ReflectionBlurParams& reflBlur);
+		void Draw(const SceneControlContext& ctx);
 
 		void Toggle();
 		void SetVisible(bool visible);
@@ -29,11 +36,19 @@ namespace Tools{
 
 	private:
 		void DrawAnimationSection(Objects::ModelBase* animModel);
+
+		// モデル階層(モデル>マテリアル一覧/VRM揺れモノ>詳細)
+		void DrawModelSection(Objects::ModelBase* const* models, size_t modelCount);
+		void DrawModelNode(Objects::ModelBase& model, size_t modelIndex);
+		void DrawModelMaterialsNode(Objects::ModelBase& model);
+		void DrawMaterialDetailNode(Objects::ModelBase& model, size_t slotIndex);
+		void DrawVrmSpringBoneNode(Objects::Models::VRMModel& vrmModel);
+
 		void DrawSpotLightSection(Objects::Lights::SpotLightController& spotCtrl);
 		void DrawReflectionBlurSection(ReflectionBlurParams& reflBlur);
 
 	private:
-		static constexpr float kWindwoWidth = 340.0f;
+		static constexpr float kWindwoWidth = 360.0f;
 
 		bool m_visible = true;
 		int m_selectedLight = 0;
