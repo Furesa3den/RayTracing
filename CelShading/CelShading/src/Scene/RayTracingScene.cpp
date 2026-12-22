@@ -594,10 +594,12 @@ bool RayTracingScene::CreateOutputBuffer()
 		return true;
 	};
 	
-	m_volFogWidth   = (WINDOW_WIDTH + kVolFogDownscale - 1) / kVolFogDownscale;
-	m_volFogHeight  = (WINDOW_HEIGHT + kVolFogDownscale - 1) / kVolFogDownscale;
-	m_bloomWidth  = (WINDOW_WIDTH + kBloomDownscale - 1) / kBloomDownscale;
-	m_bloomHeight = (WINDOW_HEIGHT + kBloomDownscale - 1) / kBloomDownscale;
+	m_volFogWidth   = (WINDOW_WIDTH + kVolFogDownScale - 1) / kVolFogDownScale;
+	m_volFogHeight  = (WINDOW_HEIGHT + kVolFogDownScale - 1) / kVolFogDownScale;
+	m_reflWidth = (WINDOW_WIDTH + kReflectionScale - 1) / kReflectionScale;
+	m_reflHeight = (WINDOW_HEIGHT + kReflectionScale - 1) / kReflectionScale;
+	m_bloomWidth  = (WINDOW_WIDTH + kBloomDownScale - 1) / kBloomDownScale;
+	m_bloomHeight = (WINDOW_HEIGHT + kBloomDownScale - 1) / kBloomDownScale;
 
 	if (!createTex2D(DXGI_FORMAT_R8G8B8A8_UNORM, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_outputBuffer, "LDR出力バッファ")) return false;
@@ -607,6 +609,12 @@ bool RayTracingScene::CreateOutputBuffer()
 		m_hitDistBuffer, "ヒット距離バッファ")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_volFogWidth, m_volFogHeight,
 		m_volFogBuffer, "フォグバッファ")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
+		m_reflBufferA, "反射バッファA")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
+		m_reflBufferB, "反射バッファB")) return false;
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
+		m_reflGuideBuffer, "反射ガイドバッファ")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
 		m_bloomBufferA, "ブルームバッファA")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
@@ -662,7 +670,9 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 	// DXR Pass 1・2用
 	registerTexUAV(SLOT_HDR_UAV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexUAV(SLOT_HITDIST_UAV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
-	registerTexUAV(SLOT_HALFVOLFOG_UAV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexUAV(SLOT_VOLFOG_UAV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexUAV(SLOT_REFL_A_UAV, m_reflBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexUAV(SLOT_REFL_GUIDE_UAV, m_reflGuideBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	{
 		// TLAS SRV
 		D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
@@ -673,6 +683,13 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 	}
 	registerTexSRV(SLOT_HITDIST_SRV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
 
+	// 反射ブラー用 UAV / SRV (Pass 2.5)
+	registerTexUAV(SLOT_REFL_B_UAV, m_reflBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_REFL_A_SRV, m_reflBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_REFL_B_SRV, m_reflBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_REFL_GUIDE_SRV, m_reflGuideBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_REFL_HITDIST_SRV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
+
 	// ブルーム・コンポジット用 UAV
 	registerTexUAV(SLOT_OUTPUT_UAV, m_outputBuffer.Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
 	registerTexUAV(SLOT_BLOOM_A_UAV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
@@ -681,7 +698,7 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 	// コンポジット用SRV 4枚連続＋ブルーム入力用
 	registerTexSRV(SLOT_HDR_SRV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexSRV(SLOT_COMP_HITDIST_SRV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
-	registerTexSRV(SLOT_HALFVOLFOG_SRV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	registerTexSRV(SLOT_VOLFOG_SRV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexSRV(SLOT_BLOOM_A_SRV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexSRV(SLOT_BLOOM_B_SRV, m_bloomBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 

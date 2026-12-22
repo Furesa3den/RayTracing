@@ -55,15 +55,15 @@ bool RayTracingPipeline::Init()
 bool RayTracingPipeline::CreateRootSignature()
 {
 	// ── グローバルルートシグネチャ ─────────────────────────────────────────
-	//   0: DescriptorTable → UAV (u0..u2) 出力 / ヒット距離 / 低解像度フォグ
+	//   0: DescriptorTable → UAV (u0..u4) 出力 / ヒット距離 / 低解像度フォグ
 	//   1: DescriptorTable → SRV (t0..t1) TLAS / ヒット距離SRV
 	//   2: Root CBV (b0)					カメラ / ライト定数
 	//   3: Root SRV (t2)                   マテリアル配列(StructuredBuffer)
-	//   4: Root UAV (u3)                   レイ本数カウンタ
+	//   4: Root UAV (u5)                   レイ本数カウンタ
 	{
 		CD3DX12_ROOT_PARAMETER params[5] = {};
 
-		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0);
+		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 5, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
 
 		CD3DX12_DESCRIPTOR_RANGE srvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0);
@@ -73,7 +73,7 @@ bool RayTracingPipeline::CreateRootSignature()
 
 		params[3].InitAsShaderResourceView(2, 0);
 
-		params[4].InitAsUnorderedAccessView(3, 0);
+		params[4].InitAsUnorderedAccessView(5, 0);
 
 		D3D12_ROOT_SIGNATURE_DESC desc = {};
 		desc.NumParameters = _countof(params);
@@ -235,7 +235,12 @@ bool RayTracingPipeline::CreateStateObject()
 
 	// ── シェーダーコンフィグ（ペイロード・バリセントリクスのサイズ） ────────
 	D3D12_RAYTRACING_SHADER_CONFIG shaderConfig = {};
-	shaderConfig.MaxPayloadSizeInBytes = sizeof(float) * 4 + sizeof(uint32_t) + sizeof(float);
+	shaderConfig.MaxPayloadSizeInBytes = // ペイロード
+		sizeof(float) * 4    // Color
+		+ sizeof(uint32_t)   // Depth
+		+ sizeof(float)      // HitDistance
+		+ sizeof(float) * 4  // ReflectionColor, ReflectionDistance
+		+ sizeof(float) * 4; // SurfaceNormal, SurfaceRoughness
 	shaderConfig.MaxAttributeSizeInBytes = 2 * sizeof(float);
 	subObjects.push_back({D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_SHADER_CONFIG, &shaderConfig});
 

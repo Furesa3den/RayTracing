@@ -40,7 +40,7 @@ static const uint RAY_STAT_SHADOW  = 2u; // ライティング用シャドウレ
 static const uint RAY_STAT_VOLFOG  = 3u; // ボリュームフォグ用シャドウレイ
 
 #if ENABLE_RAY_STATS
-RWStructuredBuffer<uint> g_RayCounters : register(u3);
+RWStructuredBuffer<uint> g_RayCounters : register(u5);
 #endif
 
 // Wave単位で加算を集約し、アトミック競合による計測オーバーヘッドを抑える
@@ -119,8 +119,12 @@ cbuffer RayTracingCB : register(b0)
 struct RayPayload
 {
     float4 Color;
-    uint Depth; // 現在の再帰深度
-    float HitDistance; // プライマリレイのヒット距離(ボリュームフォグ用)
+    uint   Depth;              // 現在の再帰深度
+    float  HitDistance;        // プライマリレイのヒット距離(ボリュームフォグ用)
+    float3 ReflectionColor;    // 反射色 x reflWeight(RGB)
+    float  ReflectionDistance; // 反射レイのヒット距離
+    float3 SurfaceNormal;      // 1次ヒット面のワールド法線
+    float  SurfaceRoughness;   // 1次ヒット面のroughness(非反射面は-1.0f)
 };
 
 

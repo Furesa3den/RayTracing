@@ -16,7 +16,9 @@ RaytracingAccelerationStructure g_TLAS : register(t0); // TLAS
 
 // 低解像度パス用の出力
 Texture2D<float>    g_HitDistSRV : register(t1);
-RWTexture2D<float4> g_VolFog : register(u2);
+RWTexture2D<float4> g_VolFog     : register(u2);
+RWTexture2D<float4> g_Reflection : register(u3); // RGB: 反射色，A: 反射距離
+RWTexture2D<float4> g_ReflGuide  : register(u4); // XYZ: ワールド法線，W: roughuness(非反射面-1.0)
 
 [shader("raygeneration")]
 void RayGen()
@@ -48,6 +50,10 @@ void RayGen()
     payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
     payload.Depth = 0u;
     payload.HitDistance = RAY_TMAX;
+    payload.ReflectionColor = 0.0f.xxx;
+    payload.ReflectionDistance = RAY_TMAX;
+    payload.SurfaceNormal = 0.0f.xxx;
+    payload.SurfaceRoughness = -1.0f;
 
     // 背面カリング: レイに対して裏向きの三角形を無視する。
     // このモデルには、外側の面とは別に、裏返した内張りの面（スカートのチェック柄など）がある。
@@ -77,6 +83,8 @@ void RayGen()
     
     g_Output[launchIndex] = payload.Color;
     g_HitDist[launchIndex] = payload.HitDistance;
+    g_Reflection[launchIndex] = float4(payload.ReflectionColor, payload.ReflectionDistance);
+    g_ReflGuide[launchIndex] = float4(payload.SurfaceNormal, payload.SurfaceRoughness);
 }
 
 [shader("raygeneration")]

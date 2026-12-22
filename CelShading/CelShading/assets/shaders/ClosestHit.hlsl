@@ -323,6 +323,8 @@ float3 EvaluateReflection(SurfaceInfo surface, uint currentDepth)
     reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
     reflPayload.Depth = currentDepth + 1u;
     reflPayload.HitDistance = RAY_TMAX;
+    reflPayload.ReflectionDistance = RAY_TMAX;
+    reflPayload.SurfaceRoughness = -1.0f;
     
     CountRay(RAY_STAT_REFLECT);
     TraceRay(
