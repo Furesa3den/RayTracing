@@ -11,12 +11,14 @@ namespace RTShaders
 #define RT_SHADER_DIR L"../x64/Release/Shaders/"
 #endif
 	inline constexpr const wchar_t* kRayGenCso = RT_SHADER_DIR L"RayGen.cso";
-	inline constexpr const wchar_t* kBloomExtractCso = RT_SHADER_DIR L"BloomExtractCS.cso";
-	inline constexpr const wchar_t* kBloomBlurCso = RT_SHADER_DIR L"BloomBlurCS.cso";
-	inline constexpr const wchar_t* kCompositeVolFogCso = RT_SHADER_DIR L"CompositeVolFogCS.cso";
-	inline constexpr const wchar_t* kSkinningCso = RT_SHADER_DIR L"SkinningCS.cso";
 	inline constexpr const wchar_t* kMissCso = RT_SHADER_DIR L"Miss.cso";
 	inline constexpr const wchar_t* kClosestHitCso = RT_SHADER_DIR L"ClosestHit.cso";
+	inline constexpr const wchar_t* kCompositeVolFogCso = RT_SHADER_DIR L"CompositeVolFogCS.cso";
+	inline constexpr const wchar_t* kReflBlurHCso = RT_SHADER_DIR L"ReflectionBlurHCS.cso";
+	inline constexpr const wchar_t* kReflBlurVCso = RT_SHADER_DIR L"ReflectionBlurVCS.cso";
+	inline constexpr const wchar_t* kBloomExtractCso = RT_SHADER_DIR L"BloomExtractCS.cso";
+	inline constexpr const wchar_t* kBloomBlurCso = RT_SHADER_DIR L"BloomBlurCS.cso";
+	inline constexpr const wchar_t* kSkinningCso = RT_SHADER_DIR L"SkinningCS.cso";
 
 #undef RT_SHADER_DIR
 

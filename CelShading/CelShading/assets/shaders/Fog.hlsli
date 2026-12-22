@@ -61,16 +61,21 @@ float ComputeHeightFogFactor(float rayDistance, float3 worldPos)
     return 1.0f - exp(-fogDist * FOG_HEIGHT_DENSITY * heightAtten);
 }
 
-// ヒット地点の色に距離フォグ+高さフォグを適用する
-float3 ApplyFog(float3 color, float rayDistance, float3 worldPos)
+// ヒット地点のフォグ適用率(0.0～FOG_MAX_OPACITY)を計算
+float ComputeFogFactor(float rayDistance, float3 worldPos)
 {
     float distFog = ComputeDistanceFogFactor(rayDistance);
     float heightFog = ComputeHeightFogFactor(rayDistance, worldPos);
-
+    
     // 2つのフォグを自然に合算(1-(1-a)(1-b))し、最大濃度でクランプ
     float fogFactor = 1.0f - (1.0f - distFog) * (1.0f - heightFog);
-    fogFactor = min(saturate(fogFactor), FOG_MAX_OPACITY);
+    return min(saturate(fogFactor), FOG_MAX_OPACITY);
+}
 
+// ヒット地点の色に距離フォグ+高さフォグを適用する
+float3 ApplyFog(float3 color, float rayDistance, float3 worldPos)
+{
+    float fogFactor = ComputeFogFactor(rayDistance, worldPos);
     return lerp(color, FOG_COLOR, fogFactor);
 }
 

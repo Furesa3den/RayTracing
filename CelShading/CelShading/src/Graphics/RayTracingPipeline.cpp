@@ -42,6 +42,7 @@ bool RayTracingPipeline::Init()
 {
 	if (!CreateRootSignature()) return false;
 	if (!CreateStateObject()) return false;
+	if (!CreateReflectionBlurPipeline()) return false;
 	if (!CreateBloomPipeline()) return false;
 	if (!CreateCompositePipeline()) return false;
 	if (!CreateSkinningPipeline()) return false;
@@ -514,6 +515,75 @@ bool RayTracingPipeline::CreateSkinningPipeline() {
 	return true;
 }
 
+bool RayTracingPipeline::CreateReflectionBlurPipeline(){
+	// ── 反射ブラー共通ルートシグネチャ ─────────────────────────────────────
+	//   0: DescriptorTable → UAV (u0)     出力 (BlurH: ReflB, BlurV: HDR)
+	//   1: DescriptorTable → SRV (t0)     入力反射 (BlurH: ReflA, BlurV: ReflB)
+	//   2: DescriptorTable → SRV (t1..t2) 反射ガイド(t1) + ヒット距離(t2)
+	//   3: RootConstants   → CBV (b0)     4 float (BlurScale, MaxRadiusPx, NormalTh, DepthTh)
+	{
+		CD3DX12_ROOT_PARAMETER params[4] = {};
+
+		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0);
+		params[0].InitAsDescriptorTable(1, &uavRange);
+
+		CD3DX12_DESCRIPTOR_RANGE reflSrvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
+		params[1].InitAsDescriptorTable(1, &reflSrvRange);
+
+		CD3DX12_DESCRIPTOR_RANGE guideSrfRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 1);
+		params[2].InitAsDescriptorTable(1, &guideSrfRange);
+
+		params[3].InitAsConstants(4, 0, 0);
+
+		D3D12_ROOT_SIGNATURE_DESC desc = {};
+		desc.NumParameters = _countof(params);
+		desc.pParameters = params;
+		desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+
+		ComPtr<ID3DBlob> sigBlob, errBlob;
+		HRESULT hr = D3D12SerializeRootSignature(
+			&desc, D3D_ROOT_SIGNATURE_VERSION_1_0,
+			sigBlob.GetAddressOf(), errBlob.GetAddressOf());
+		if(FAILED(hr)){
+			DebugLog("反射ブラー用ルートシグネチャのシリアライズに失敗\n");
+			return false;
+		}
+
+		hr = g_Engine->Device()->CreateRootSignature(
+			0, sigBlob->GetBufferPointer(), sigBlob->GetBufferSize(),
+			IID_PPV_ARGS(m_reflBlurRootSignature.GetAddressOf()));
+		if(FAILED(hr)){
+			DebugLog("反射ブラー用ルートシグネチャの生成に失敗\n");
+			return false;
+		}
+	}
+
+	auto createCSPSO = [&](const wchar_t* csoPath, ComPtr<ID3D12PipelineState>& outPSO)-> bool {
+		std::vector<uint8_t> csBytes;
+		if (!LoadCsoFile(csoPath, csBytes) || csBytes.empty()) {
+			DebugLog("反射ブラー用CSの読み込みに失敗: %ls\n", csoPath);
+			return false;
+		}
+
+		D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc = {};
+		psoDesc.pRootSignature = m_reflBlurRootSignature.Get();
+		psoDesc.CS = { csBytes.data(), csBytes.size() };
+
+		HRESULT hr = g_Engine->Device()->CreateComputePipelineState(
+			&psoDesc, IID_PPV_ARGS(outPSO.GetAddressOf()));
+		if (FAILED(hr)) {
+			DebugLog("反射ブラー用ComputePSOの生成に失敗 (hr=0x%08X)\n", static_cast<unsigned>(hr));
+			return false;
+		}
+		return true;
+	};
+
+	if (!createCSPSO(RTShaders::kReflBlurHCso, m_reflBlurHPSO)) return false;
+	if (!createCSPSO(RTShaders::kReflBlurVCso, m_reflBlurVPSO)) return false;
+
+	return true;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  シェーダーテーブル生成
 // ─────────────────────────────────────────────────────────────────────────────
@@ -669,6 +739,8 @@ ComPtr<ID3D12Resource> RayTracingPipeline::CreateUploadBuffer(UINT64 size)
 
 bool RayTracingPipeline::IsValid() const {
 	return m_rtStateObject != nullptr
+		&& m_reflBlurHPSO != nullptr
+		&& m_reflBlurVPSO != nullptr
 		&& m_bloomExtractPSO != nullptr
 		&& m_bloomBlurPSO != nullptr
 		&& m_compositePSO != nullptr
@@ -676,19 +748,18 @@ bool RayTracingPipeline::IsValid() const {
 }
 
 ID3D12RootSignature* RayTracingPipeline::GetGlobalRootSignature() const { return m_globalRootSignature.Get(); }
-
 ID3D12StateObject* RayTracingPipeline::GetStateObject() const { return m_rtStateObject.Get(); }
 
 ID3D12RootSignature* RayTracingPipeline::GetBloomRootSignature() const { return m_bloomRootSignature.Get(); }
-
 ID3D12PipelineState* RayTracingPipeline::GetBloomExtractPSO() const { return m_bloomExtractPSO.Get(); }
-
 ID3D12PipelineState* RayTracingPipeline::GetBloomBlurPSO() const { return m_bloomBlurPSO.Get(); }
 
 ID3D12RootSignature* RayTracingPipeline::GetCompositeRootSignature() const { return m_compositeRootSignature.Get(); }
-
 ID3D12PipelineState* RayTracingPipeline::GetCompositePSO() const { return m_compositePSO.Get(); }
 
 ID3D12RootSignature* RayTracingPipeline::GetSkinningRootSignature() const { return m_skinningRootSignature.Get(); }
-
 ID3D12PipelineState* RayTracingPipeline::GetSkinningPSO() const { return m_skinningPSO.Get(); }
+
+ID3D12RootSignature* RayTracingPipeline::GetReflBlurRootSignature() const { return m_reflBlurRootSignature.Get(); }
+ID3D12PipelineState* RayTracingPipeline::GetReflBlurHPSO() const { return m_reflBlurHPSO.Get(); }
+ID3D12PipelineState* RayTracingPipeline::GetReflBlurVPSO() const { return m_reflBlurVPSO.Get(); }

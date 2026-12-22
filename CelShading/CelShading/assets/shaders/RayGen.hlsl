@@ -38,6 +38,12 @@ void RayGen()
     float3 rayOriginWorld   = mul(g_ViewInv, rayOriginView).xyz;
     float3 rayTargetWorld   = mul(g_ViewInv, float4(rayTargetView.xyz, 1.0f)).xyz;
     float3 rayDirection     = normalize(rayTargetWorld - rayOriginWorld);
+    
+    // 反射バッファの解像度から縮小率を算出
+    uint2 reflDim;
+    g_Reflection.GetDimensions(reflDim.x, reflDim.y);
+    uint2 reflScale = max((launchDim + reflDim - 1u) / max(reflDim, uint2(1u, 1u)), uint2(1u, 1u));
+    bool isReflPixel = (launchIndex.x % reflScale.x == 0u) && (launchIndex.y % reflScale.y == 0u);
 
     // レイ構造体の設定
     RayDesc ray;
@@ -51,7 +57,8 @@ void RayGen()
     payload.Depth = 0u;
     payload.HitDistance = RAY_TMAX;
     payload.ReflectionColor = 0.0f.xxx;
-    payload.ReflectionDistance = RAY_TMAX;
+    // 代表ピクセル以外には負値を渡してClosestHit側の反射レイ発射をスキップする
+    payload.ReflectionDistance = isReflPixel ? RAY_TMAX : -1.0f;
     payload.SurfaceNormal = 0.0f.xxx;
     payload.SurfaceRoughness = -1.0f;
 
@@ -83,8 +90,16 @@ void RayGen()
     
     g_Output[launchIndex] = payload.Color;
     g_HitDist[launchIndex] = payload.HitDistance;
-    g_Reflection[launchIndex] = float4(payload.ReflectionColor, payload.ReflectionDistance);
     g_ReflGuide[launchIndex] = float4(payload.SurfaceNormal, payload.SurfaceRoughness);
+    
+    if (isReflPixel)
+    {
+        uint2 reflCoord = launchIndex / reflScale;
+        if (reflCoord.x < reflDim.x && reflCoord.y < reflDim.y)
+        {
+            g_Reflection[reflCoord] = float4(payload.ReflectionColor, payload.ReflectionDistance);
+        }
+    }
 }
 
 [shader("raygeneration")]

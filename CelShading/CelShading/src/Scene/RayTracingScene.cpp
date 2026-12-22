@@ -613,7 +613,7 @@ bool RayTracingScene::CreateOutputBuffer()
 		m_reflBufferA, "反射バッファA")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
 		m_reflBufferB, "反射バッファB")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
+	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_reflGuideBuffer, "反射ガイドバッファ")) return false;
 	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
 		m_bloomBufferA, "ブルームバッファA")) return false;
@@ -835,7 +835,60 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 		m_rayCountReady[currentIndex] = true;
 	}
 
-	// バリア (Pass 2 → Pass 3): HDR と半解像度フォグを UAV → SRV
+	// バリア (Pass 2 → Pass 2.5a): 生反射Aと反射ガイドをUAV→SRV
+	{
+		D3D12_RESOURCE_BARRIER barriers[] = {
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_reflBufferA.Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_reflGuideBuffer.Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+		};
+		cmd->ResourceBarrier(_countof(barriers), barriers);
+	}
+
+	// =========================================================================
+	//  Pass 2.5: roughness 連動バイラテラル反射ブラー ＋ HDR へ加算合成
+	// =========================================================================
+	{
+		// BlurScale, MaxRadiusPx, NormalThreshold, DepthThreshold
+		const float reflBlurParams[4] = { 1.0f, 16.0f, 0.90f, 0.05f };
+
+		cmd->SetComputeRootSignature(m_pipeline.GetReflBlurRootSignature());
+		cmd->SetComputeRootDescriptorTable(2, getGpuHandle(SLOT_REFL_GUIDE_SRV));
+		cmd->SetComputeRoot32BitConstants(3, 4, reflBlurParams, 0);
+
+		// 2.5a. 水平ブラー(m_reflBufferA→m_reflBufferB)
+		const UINT reflGroupX = (m_reflWidth + 7) / 8;
+		const UINT reflGroupY = (m_reflHeight + 7) / 8;
+		cmd->SetPipelineState(m_pipeline.GetReflBlurHPSO());
+		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_REFL_B_UAV));
+		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_REFL_A_SRV));
+		cmd->Dispatch(reflGroupX, reflGroupY, 1);
+
+		// バリア(2.5a→2.5b): ReflB UAV→SRV
+		D3D12_RESOURCE_BARRIER barriers25b[] = {
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_reflBufferB.Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+			CD3DX12_RESOURCE_BARRIER::UAV(m_hdrBuffer.Get()),
+		};
+		cmd->ResourceBarrier(_countof(barriers25b), barriers25b);
+
+		// 2.5b. 垂直ブラー + フル解像度HDRへ加算(m_reflBufferB→m_hdrBuffer)
+		const UINT fullGroupX = (WINDOW_WIDTH + 7) / 8;
+		const UINT fullGroupY = (WINDOW_HEIGHT + 7) / 8;
+		cmd->SetPipelineState(m_pipeline.GetReflBlurVPSO());
+		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_HDR_UAV));
+		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_REFL_B_SRV));
+		cmd->Dispatch(fullGroupX, fullGroupY, 1);
+	}
+
+	// バリア(Pass 2.5→Pass 3): HDRと低解像度フォグをUAV→SRV
 	{
 		D3D12_RESOURCE_BARRIER barriers[] = {
 			CD3DX12_RESOURCE_BARRIER::Transition(
@@ -956,6 +1009,18 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 			CD3DX12_RESOURCE_BARRIER::Transition(
 				m_bloomBufferB.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_reflBufferA.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_reflBufferB.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_reflGuideBuffer.Get(),
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 		};

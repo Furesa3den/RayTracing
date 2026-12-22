@@ -291,11 +291,12 @@ float3 EvaluateBaseLighting(SurfaceInfo surface, bool useAmbientSheen)
 }
 
 // 鏡面反射レイの評価
-float3 EvaluateReflection(SurfaceInfo surface, uint currentDepth)
+void EvaluateReflection(SurfaceInfo surface, inout RayPayload payload)
 {
-    if (currentDepth >= MAX_REFLECTION_DEPTH || surface.Material.roughness >= REFLECT_ROUGHNESS_MAX)
+    if (payload.Depth >= MAX_REFLECTION_DEPTH 
+        || surface.Material.roughness >= REFLECT_ROUGHNESS_MAX)
     {
-        return 0.0f.xxx;
+        return;
     }
     
     float smoothness = saturate(1.0f - surface.Material.roughness);
@@ -310,7 +311,14 @@ float3 EvaluateReflection(SurfaceInfo surface, uint currentDepth)
     float maxReflWeight = max(reflWeight.r, max(reflWeight.g, reflWeight.b));
     
     // 実強度によるアーリーリターン
-    if (maxReflWeight <= REFLECT_EFFECTIVE_MIN) return 0.0f.xxx;
+    if (maxReflWeight <= REFLECT_EFFECTIVE_MIN) return;
+    
+    // 反射面であることをフル解像度へ記録(低解像度時の非代表ピクセルでも記録する)
+    payload.SurfaceNormal = surface.Normal;
+    payload.SurfaceRoughness = surface.Material.roughness;
+    
+    // 低解像度反射時の非代表ピクセルは反射レイを撃たない
+    if (payload.ReflectionDistance < 0.0f) return;
     
     // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度確保)
     RayDesc reflRay;
@@ -319,9 +327,9 @@ float3 EvaluateReflection(SurfaceInfo surface, uint currentDepth)
     reflRay.TMin = RAY_TMIN;
     reflRay.TMax = RAY_TMAX;
     
-    RayPayload reflPayload;
+    RayPayload reflPayload = (RayPayload)0;
     reflPayload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
-    reflPayload.Depth = currentDepth + 1u;
+    reflPayload.Depth = payload.Depth + 1u;
     reflPayload.HitDistance = RAY_TMAX;
     reflPayload.ReflectionDistance = RAY_TMAX;
     reflPayload.SurfaceRoughness = -1.0f;
@@ -336,8 +344,11 @@ float3 EvaluateReflection(SurfaceInfo surface, uint currentDepth)
         MISS_INDEX_PRIMARY,
         reflRay,
         reflPayload);
-
-    return reflPayload.Color.rgb * reflWeight;
+    
+    // 1次ヒット地点までの距離フォグ透過率を掛けて加算合成時の整合を保つ
+    float fogTransmittance = 1.0f - ComputeFogFactor(RayTCurrent(), surface.WorldPos);
+    payload.ReflectionColor = reflPayload.Color.rgb * reflWeight * fogTransmittance;
+    payload.ReflectionDistance = reflPayload.HitDistance;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -364,7 +375,7 @@ void ClosestHit(inout RayPayload payload,
     }
     
     // 3．鏡面反射レイ
-    finalColor += EvaluateReflection(surface, payload.Depth);
+    EvaluateReflection(surface, payload);
 
     FinalizeHitPayload(finalColor, hit.WorldPos, payload);
 }
@@ -534,7 +545,7 @@ void ClosestHit_Monitor(inout RayPayload payload,
     float3 finalColor = monitorAlbedo * (g_AmbientColor + surface.Material.emissive * monitorMask);
 
     // 3．カバーガラス表面の映り込み
-    finalColor += EvaluateReflection(surface, payload.Depth);
+    EvaluateReflection(surface, payload);
     
     FinalizeHitPayload(finalColor, hit.WorldPos, payload);    
 }

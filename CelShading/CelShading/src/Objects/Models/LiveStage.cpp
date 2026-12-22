@@ -10,7 +10,7 @@ namespace Objects::Models
 	{
 		constexpr MaterialParam kMatStageMain = {
 			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.15f,
+			.roughness = 0.35f,
 			.metallic = 0.5f,
 			.specularScale = 0.75f,
 			.sheen = 0.0f,
