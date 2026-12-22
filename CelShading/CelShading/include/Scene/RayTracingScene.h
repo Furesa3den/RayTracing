@@ -178,6 +178,7 @@ private:
 	void ReadbackRayStats(UINT currentIndex);
 
 	Tools::SceneControlGUI m_sceneGui;
+	Tools::ReflectionBlurParams m_reflBlurParams;
 
 	// ── ヘルパー ──────────────────────────────────────────────────────────────
 	// GPU上にバッファを確保する汎用ヘルパー

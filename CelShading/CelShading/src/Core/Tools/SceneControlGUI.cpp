@@ -21,7 +21,11 @@ namespace Tools{
 		constexpr const char* kColorModeNames[] = { "Constant", "LerpTwoColor", "HueCycle" };
 	}
 
-	void SceneControlGUI::Draw(Objects::Model* animModel, Objects::Lights::SpotLightController& spotCtrl){
+	void SceneControlGUI::Draw(
+		Objects::Model* animModel,
+		Objects::Lights::SpotLightController& spotCtrl,
+		ReflectionBlurParams& reflBlur)
+	{
 		if (!m_visible) return;
 
 		ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_FirstUseEver);
@@ -37,6 +41,8 @@ namespace Tools{
 			DrawAnimationSection(animModel);
 			ImGui::Separator();
 			DrawSpotLightSection(spotCtrl);
+			ImGui::Separator();
+			DrawReflectionBlurSection(reflBlur);
 		}
 		ImGui::End();
 	}
@@ -185,6 +191,32 @@ namespace Tools{
 
 			ImGui::TreePop();
 		}
+	}
+
+	void SceneControlGUI::DrawReflectionBlurSection(ReflectionBlurParams& reflBlur){
+		if (!ImGui::CollapsingHeader("Reflection Blur")) return;
+
+		ImGui::Checkbox("Enable Blur", &reflBlur.enabled);
+		ImGui::SameLine();
+		if(ImGui::Button("Reset##ReflBlur", ImVec2(70.0f, 0.0f))){
+			reflBlur = ReflectionBlurParams{};
+		}
+
+		ImGui::BeginDisabled(!reflBlur.enabled);
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Blur Scale", &reflBlur.blurScale, 0.0f, 3.0f, "%.2f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Max Radius", &reflBlur.maxRadiusPx, 0.0f, 48.0f, "%.1f px");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Normal Thresh", &reflBlur.normalThreshold, 0.50f, 0.995f, "%.3f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Depth Thresh", &reflBlur.depthThreshold, 0.005f, 0.25f, "%.3f");
+
+		ImGui::EndDisabled();
 	}
 
 	void SceneControlGUI::Toggle() { m_visible = !m_visible; }

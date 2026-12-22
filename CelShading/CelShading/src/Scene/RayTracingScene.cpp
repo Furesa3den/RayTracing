@@ -231,7 +231,7 @@ bool RayTracingScene::Init()
 	m_prevTime = std::chrono::steady_clock::now();
 
 	g_Engine->SetCustomGuiCallback([this]() {
-		m_sceneGui.Draw(m_models[0], m_spotLightCtrl);
+		m_sceneGui.Draw(m_models[0], m_spotLightCtrl, m_reflBlurParams);
 	});
 
 	DebugLog("レイトレーシングシーンの初期化に成功\n");
@@ -855,7 +855,15 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	// =========================================================================
 	{
 		// BlurScale, MaxRadiusPx, NormalThreshold, DepthThreshold
-		const float reflBlurParams[4] = { 1.0f, 24.0f, 0.90f, 0.05f };
+		const float effectiveBlurScale = m_reflBlurParams.enabled
+			? m_reflBlurParams.blurScale
+			: 0.0f;
+		const float reflBlurParams[4] = {
+			effectiveBlurScale,
+			m_reflBlurParams.maxRadiusPx,
+			m_reflBlurParams.normalThreshold,
+			m_reflBlurParams.depthThreshold,
+		};
 
 		cmd->SetComputeRootSignature(m_pipeline.GetReflBlurRootSignature());
 		cmd->SetComputeRootDescriptorTable(2, getGpuHandle(SLOT_REFL_GUIDE_SRV));
