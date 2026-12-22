@@ -320,9 +320,10 @@ void EvaluateReflection(SurfaceInfo surface, inout RayPayload payload)
     // 低解像度反射時の非代表ピクセルは反射レイを撃たない
     if (payload.ReflectionDistance < 0.0f) return;
     
-    // 反射レイの設定(スケールが大きいシーンのためオフセットを0.05f程度確保)
+    // 反射レイの設定(スケールが大きいシーンのためオフセットを確保)
+    float reflBias = max(REFLECT_NORMAL_BIAS, RayTCurrent() * POW_MIN_EPSILON);
     RayDesc reflRay;
-    reflRay.Origin = surface.WorldPos + surface.Normal * REFLECT_NORMAL_BIAS;
+    reflRay.Origin = surface.WorldPos + surface.Normal * reflBias;
     reflRay.Direction = reflect(WorldRayDirection(), surface.Normal);
     reflRay.TMin = RAY_TMIN;
     reflRay.TMax = RAY_TMAX;

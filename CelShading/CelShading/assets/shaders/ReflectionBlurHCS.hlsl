@@ -28,7 +28,8 @@ void main( uint3 dtid : SV_DispatchThreadID )
     }
     
     float4 centerRefl = g_ReflInput.Load(int3(dtid.xy, 0));
-    float radiusPx = ComputeReflBlurRadiusPx(centerGuide.w);
+    float centerDist = g_HitDist.Load(int3(centerFull, 0));
+    float radiusPx = ComputeReflBlurRadiusPx(centerGuide.w, centerDist, centerRefl.a);
     float radiusTexel = radiusPx / (float) reflScale.x;
     
     // ほぼ完全鏡面ならコピーのみ
@@ -38,7 +39,6 @@ void main( uint3 dtid : SV_DispatchThreadID )
         return;
     }
     
-    float centerDist = g_HitDist.Load(int3(centerFull, 0));
     float stepTexel = max(radiusTexel / (float) REFL_BLUR_TAP_RADIUS, 1.0f);
     float sigma = max(radiusTexel * 0.5f, 0.5f);
     float invTwoSig2 = 0.5f / (sigma * sigma);
@@ -73,5 +73,7 @@ void main( uint3 dtid : SV_DispatchThreadID )
         totalWeight += w;
     }
 
-    g_Output[dtid.xy] = float4(accumColor / totalWeight, accumDist / totalWeight);
+    // 近距離コンタクト部が周囲の背景距離に引っ張られてボケないよう最小側を保持
+    float outDist = min(centerRefl.a, accumDist / totalWeight);
+    g_Output[dtid.xy] = float4(accumColor / totalWeight,outDist);
 }

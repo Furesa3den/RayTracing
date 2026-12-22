@@ -855,7 +855,7 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	// =========================================================================
 	{
 		// BlurScale, MaxRadiusPx, NormalThreshold, DepthThreshold
-		const float reflBlurParams[4] = { 1.0f, 16.0f, 0.90f, 0.05f };
+		const float reflBlurParams[4] = { 1.0f, 24.0f, 0.90f, 0.05f };
 
 		cmd->SetComputeRootSignature(m_pipeline.GetReflBlurRootSignature());
 		cmd->SetComputeRootDescriptorTable(2, getGpuHandle(SLOT_REFL_GUIDE_SRV));
