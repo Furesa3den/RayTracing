@@ -398,7 +398,7 @@ bool RayTracingScene::BuildBLAS()
 		UINT m = kModelCount - 1;
 		while (m > 0 && m_meshBase[m] > g) m--;
 		const size_t i = g - m_meshBase[m];
-		Objects::Model* model = m_models[m];
+		Objects::ModelBase* model = m_models[m];
 		const bool isDynamic = model->HasSkeleton();
 
 		auto& geomDesc = m_blasGeomDescs[g]; // vector の要素なので、ポインタが ExecuteImmediate まで有効
@@ -710,7 +710,7 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 		UINT m = kModelCount - 1;
 		while (m > 0 && m_meshBase[m] > g) m--;
 		const UINT i = g - m_meshBase[m];
-		Objects::Model* model = m_models[m];
+		Objects::ModelBase* model = m_models[m];
 		auto& mesh = model->GetMeshes()[i];
 
 		// 頂点バッファ: StructuredBuffer<Vertex>

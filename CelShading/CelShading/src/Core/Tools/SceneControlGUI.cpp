@@ -1,5 +1,5 @@
 #include "Core/Tools/SceneControlGUI.h"
-#include "Objects/Models/Model.h"
+#include "Objects/Models/ModelBase.h"
 #include "Objects/Lights/SpotLightController.h"
 #include "imgui.h"
 #include <algorithm>
@@ -22,7 +22,7 @@ namespace Tools{
 	}
 
 	void SceneControlGUI::Draw(
-		Objects::Model* animModel,
+		Objects::ModelBase * animModel,
 		Objects::Lights::SpotLightController& spotCtrl,
 		ReflectionBlurParams& reflBlur)
 	{
@@ -47,7 +47,7 @@ namespace Tools{
 		ImGui::End();
 	}
 
-	void SceneControlGUI::DrawAnimationSection(Objects::Model* animModel){
+	void SceneControlGUI::DrawAnimationSection(Objects::ModelBase* animModel){
 		if (!ImGui::CollapsingHeader("Animation", ImGuiTreeNodeFlags_DefaultOpen)) return;
 
 		if(!animModel || !animModel->HasSkeleton()){

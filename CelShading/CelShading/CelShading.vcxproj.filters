@@ -105,6 +105,9 @@
     <ClCompile Include="src\Objects\Models\VRMAnimationLoader.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="src\Objects\Models\ModelBase.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
     <ClCompile Include="src\Core\Tools\PerformanceGUI.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
@@ -231,6 +234,9 @@
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="include\Objects\Models\VRMAnimationLoader.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Objects\Models\ModelBase.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="include\Core\Tools\PerformanceGUI.h">
