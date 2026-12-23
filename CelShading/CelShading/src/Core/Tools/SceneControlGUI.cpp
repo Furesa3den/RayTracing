@@ -1,9 +1,11 @@
 #include "Core/Tools/SceneControlGUI.h"
 #include "Objects/Models/ModelBase.h"
+#include "Objects/Models/VRMModel.h"
 #include "Objects/Lights/SpotLightController.h"
 #include "imgui.h"
 #include <algorithm>
 #include <cfloat>
+#include <string>
 
 namespace Tools{
 	using namespace Objects::Lights;
@@ -19,12 +21,57 @@ namespace Tools{
 		constexpr const char* kAimModeNames[] = { "Fixed", "Sweep", "Orbit", };
 		constexpr const char* kIntensityModeNames[] = { "Constant", "Pulse", "Strobe" };
 		constexpr const char* kColorModeNames[] = { "Constant", "LerpTwoColor", "HueCycle" };
+
+		constexpr const int kScaleValues[] = { 1, 2, 4, 8 };
+		constexpr const char* kScaleLabels[] = { "1x", "1/2", "1/4", "1/8" };
+
+		constexpr uint32_t ShaderBit(ShaderType type) {
+			return 1u << static_cast<uint32_t>(type);
+		}
+
+		const char* ShaderTypeToString(ShaderType type) {
+			switch (type) {
+			case ShaderType::Default:  return "Default";
+			case ShaderType::Emissive: return "Emissive";
+			case ShaderType::Skin:     return "Skin";
+			case ShaderType::Hair:     return "Hair";
+			case ShaderType::Eye:      return "Eye";
+			case ShaderType::Cloth:    return "Cloth";
+			case ShaderType::Monitor:  return "Monitor";
+			default:                   return "Unknown";
+			}
+		}
+
+		std::string FormatShaderMask(uint32_t mask) {
+			std::string out;
+			for (uint32_t i = 0; i < static_cast<uint32_t>(ShaderType::Count); ++i) {
+				if ((mask & (1u << i)) == 0) continue;
+				if (!out.empty()) out += ", ";
+				out += ShaderTypeToString(static_cast<ShaderType>(i));
+			}
+			return out.empty() ? "Default" : out;
+		}
+
+		bool DrawScaleCombo(const char* label, int& scaleValue, int optionCount){
+			int currentIdx = 0;
+			for(int i=0; i<optionCount; ++i){
+				if(kScaleValues[i] == scaleValue){
+					currentIdx = i;
+					break;
+				}
+			}
+
+			ImGui::SetNextItemWidth(160.0f);
+			if(ImGui::Combo(label, &currentIdx, kScaleLabels, optionCount)){
+				scaleValue = kScaleValues[currentIdx];
+				return true;
+			}
+			return false;
+		}
 	}
 
-	void SceneControlGUI::Draw(
-		Objects::ModelBase * animModel,
-		Objects::Lights::SpotLightController& spotCtrl,
-		ReflectionBlurParams& reflBlur)
+
+	void SceneControlGUI::Draw(const SceneControlContext& ctx)
 	{
 		if (!m_visible) return;
 
@@ -38,11 +85,27 @@ namespace Tools{
 			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
 
 		if(ImGui::Begin("Scene Control [F3: Toggle]", nullptr, flags)){
-			DrawAnimationSection(animModel);
-			ImGui::Separator();
-			DrawSpotLightSection(spotCtrl);
-			ImGui::Separator();
-			DrawReflectionBlurSection(reflBlur);
+			DrawAnimationSection(ctx.animModel);
+
+			if (ctx.models && ctx.modelCount > 0) {
+				ImGui::Separator();
+				DrawModelSection(ctx.models, ctx.modelCount);
+			}
+
+			if (ctx.spotCtrl) {
+				ImGui::Separator();
+				DrawSpotLightSection(*ctx.spotCtrl);
+			}
+
+			if (ctx.reflBlur) {
+				ImGui::Separator();
+				DrawReflectionBlurSection(*ctx.reflBlur);
+			}
+
+			if(ctx.passScales){
+				ImGui::Separator();
+				DrawPassScaleSection(*ctx.passScales);
+			}
 		}
 		ImGui::End();
 	}
@@ -92,6 +155,163 @@ namespace Tools{
 		ImGui::SameLine();
 		if (ImGui::SmallButton("1.0x##AnimSpeed"))
 			animModel->SetAnimSpeed(1.0f);
+	}
+
+	void SceneControlGUI::DrawModelSection(Objects::ModelBase* const* models, size_t modelCount) {
+		if (!ImGui::CollapsingHeader("Models", ImGuiTreeNodeFlags_DefaultOpen)) return;
+
+		ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 14.0f);
+
+		for (size_t m = 0; m < modelCount; ++m) {
+			if (!models[m]) continue;
+			ImGui::PushID(static_cast<int>(m));
+			DrawModelNode(*models[m], m);
+			ImGui::PopID();
+		}
+
+		ImGui::PopStyleVar();
+	}
+
+	void SceneControlGUI::DrawModelNode(Objects::ModelBase& model, size_t modelIndex) {
+		const bool isVrm = model.AsVRMModel() != nullptr;
+		const char* name = model.GetName().empty() ? "Unnamed" : model.GetName().c_str();
+
+		// 1段目: モデル
+		if (!ImGui::TreeNode(reinterpret_cast<void*>(modelIndex),
+			"[%zu] %s%s", modelIndex, name, isVrm ? "[VRM]" : ""))
+		{
+			return;
+		}
+
+		// 2段目(A): マテリアル一覧
+		DrawModelMaterialsNode(model);
+
+		// 2段目(B): VRM揺れモノ設定
+		if (auto* vrm = model.AsVRMModel()) {
+			if (vrm->HasSpringBones()) {
+				DrawVrmSpringBoneNode(*vrm);
+			}
+		}
+
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawModelMaterialsNode(Objects::ModelBase& model) {
+		const size_t slotCount = model.GetMaterialSlotCount();
+
+		// 2段目: マテリアル一覧
+		if (!ImGui::TreeNode("Materials", "Materials(%zu)", slotCount))return;
+
+		if (ImGui::SmallButton("Reset All Materials"))
+			model.ResetAllMaterialSlots();
+
+		for (size_t s = 0; s < slotCount; ++s) {
+			ImGui::PushID(static_cast<int>(s));
+			DrawMaterialDetailNode(model, s);
+			ImGui::PopID();
+		}
+
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawMaterialDetailNode(Objects::ModelBase& model, size_t slotIndex) {
+		const auto& slot = model.GetMaterialSlot(slotIndex);
+		const size_t meshCount = slot.meshIndices.size();
+		const char* matName = slot.name.empty() ? "Material" : slot.name.c_str();
+
+		// 3段目: マテリアル詳細
+		if (!ImGui::TreeNode(
+			reinterpret_cast<void*>(slotIndex),
+			"%s (%zu %s)%s",
+			matName,
+			meshCount,
+			meshCount == 1 ? "mesh" : "meshes",
+			slot.userModified ? " *" : ""))
+		{
+			return;
+		}
+
+		const std::string shaderStr = FormatShaderMask(slot.shaderTypeMask);
+		ImGui::TextDisabled("Shader: %s", shaderStr.c_str());
+
+		ImGui::SameLine();
+
+		if (ImGui::SmallButton("Reset")) {
+			model.ResetMaterialSlot(slotIndex);
+			ImGui::TreePop();
+			return;
+		}
+
+		const uint32_t mask = slot.shaderTypeMask;
+		constexpr uint32_t kSurfaceMask =
+			ShaderBit(ShaderType::Default)
+			| ShaderBit(ShaderType::Skin)
+			| ShaderBit(ShaderType::Hair)
+			| ShaderBit(ShaderType::Cloth)
+			| ShaderBit(ShaderType::Monitor);
+		constexpr uint32_t kWrapMask =
+			ShaderBit(ShaderType::Default)
+			| ShaderBit(ShaderType::Skin)
+			| ShaderBit(ShaderType::Hair)
+			| ShaderBit(ShaderType::Cloth);
+		constexpr uint32_t kSheenMask =
+			ShaderBit(ShaderType::Hair) |
+			ShaderBit(ShaderType::Cloth);
+		constexpr uint32_t kFabricMask =
+			ShaderBit(ShaderType::Cloth);
+
+		if (mask == ShaderBit(ShaderType::Eye)) {
+			ImGui::TextDisabled("uses dedicated eye lighting constants.");
+			ImGui::TreePop();
+			return;
+		}
+
+		MaterialParam edited = slot.param;
+		bool changed = false;
+
+		ImGui::PushItemWidth(-110.0f);
+
+		// HDR発光色
+		changed |= ImGui::ColorEdit3("Emissive", &edited.emissive.x,
+			ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float);
+
+		if ((mask & kSurfaceMask) != 0) {
+			changed |= ImGui::SliderFloat("Roughness", &edited.roughness, 0.0f, 1.0f, "%.3f");
+			changed |= ImGui::SliderFloat("Metallic", &edited.metallic, 0.0f, 1.0f, "%.3f");
+			changed |= ImGui::SliderFloat("Specular", &edited.specularScale, 0.0f, 1.0f, "%.3f");
+		}
+
+		if ((mask & kWrapMask) != 0) {
+			changed |= ImGui::SliderFloat("Wrap", &edited.wrap, 0.0f, 1.0f, "%.3f");
+		}
+
+		if ((mask & kSheenMask) != 0) {
+			changed |= ImGui::SliderFloat("Sheen", &edited.sheen, 0.0f, 1.0f, "%.3f");
+			changed |= ImGui::ColorEdit3("Sheen Color", &edited.sheenColor.x, ImGuiColorEditFlags_Float);
+
+		}
+
+		if ((mask & kFabricMask) != 0) {
+			changed |= ImGui::SliderFloat("Fabric Freq", &edited.fabricFreq, 0.0f, 10000.0f, "%.0f");
+		}
+
+		ImGui::PopItemWidth();
+
+		if (changed) {
+			model.SetMaterialSlotParam(slotIndex, edited, true);
+		}
+
+		ImGui::TreePop();
+
+	}
+
+	void SceneControlGUI::DrawVrmSpringBoneNode(Objects::Models::VRMModel& vrmModel) {
+		// 今後の揺れもの(SpringBone)パラメータ調整の実装ポイント
+		// Materials と並列でモデル直下に展開される想定:
+		//   if (!ImGui::TreeNode("SpringBone", "Spring Bone (%zu)", ...)) return;
+		//   - 全体設定 (Enable / Gravity Scale / Wind / Reset Pose)
+		//   - ボーングループ一覧 ＞ 詳細 (Stiffness / Gravity Power / Drag Force / Hit Radius)
+		//   ImGui::TreePop();
 	}
 
 	void SceneControlGUI::DrawSpotLightSection(SpotLightController& spotCtrl){
@@ -217,6 +437,18 @@ namespace Tools{
 		ImGui::SliderFloat("Depth Thresh", &reflBlur.depthThreshold, 0.005f, 0.25f, "%.3f");
 
 		ImGui::EndDisabled();
+	}
+
+	void SceneControlGUI::DrawPassScaleSection(PassScaleParams& scales){
+		if (!ImGui::CollapsingHeader("Pass Resolution Scale")) return;
+
+		if(ImGui::Button("Reset##PassScales", ImVec2(70.0f, 0.0f))){
+			scales = PassScaleParams{};
+		}
+
+		DrawScaleCombo("Volumetric Fog", scales.volFogDownScale, 4);
+		DrawScaleCombo("Reflection", scales.reflectionDownScale, 4);
+		DrawScaleCombo("Bloom", scales.bloomDownScale, 4);
 	}
 
 	void SceneControlGUI::Toggle() { m_visible = !m_visible; }

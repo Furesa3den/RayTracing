@@ -8,92 +8,116 @@ namespace Objects::Models
 {
 	namespace
 	{
-		constexpr MaterialParam kMatStageMain = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.35f,
-			.metallic = 0.5f,
-			.specularScale = 0.30f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatStageMain = {
+			"StageMain",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.35f,
+				.metallic = 0.5f,
+				.specularScale = 0.30f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatStageSub = {
-			.emissive = { 0.0f, 0.0f, 0.0f },
-			.roughness = 0.15f,
-			.metallic = 0.5f,
-			.specularScale = 0.00f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = { 0.0f, 0.0f, 0.0f },
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatStageSub = {
+			"StageSub",
+			{
+				.emissive = { 0.0f, 0.0f, 0.0f },
+				.roughness = 0.15f,
+				.metallic = 0.5f,
+				.specularScale = 0.00f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = { 0.0f, 0.0f, 0.0f },
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatIron = {
-			.emissive = { 0.0f, 0.0f, 0.0f },
-			.roughness = 0.15f,
-			.metallic = 0.35f,
-			.specularScale = 0.00f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = { 0.0f, 0.0f, 0.0f },
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatIron = {
+			"Iron",
+			{
+				.emissive = { 0.0f, 0.0f, 0.0f },
+				.roughness = 0.15f,
+				.metallic = 0.35f,
+				.specularScale = 0.00f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = { 0.0f, 0.0f, 0.0f },
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatStickLight = {
-			.emissive = {0.1f, 0.5f, 0.1f},
-			.roughness = 0.15f,
-			.metallic = 0.3f,
-			.specularScale = 0.1f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatStickLight = {
+			"StickLight",
+			{
+				.emissive = {0.1f, 0.5f, 0.1f},
+				.roughness = 0.15f,
+				.metallic = 0.3f,
+				.specularScale = 0.1f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatScreen = {
-			.emissive = {1.2f, 1.2f, 1.2f},
-			.roughness = 0.15f,
-			.metallic = 0.0f,
-			.specularScale = 0.15f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatScreen = {
+			"Screen",
+			{
+				.emissive = {1.2f, 1.2f, 1.2f},
+				.roughness = 0.15f,
+				.metallic = 0.0f,
+				.specularScale = 0.15f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatSticker = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.15f,
-			.metallic = 0.3f,
-			.specularScale = 0.1f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatSticker = {
+			"Sticker",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.15f,
+				.metallic = 0.3f,
+				.specularScale = 0.1f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatStageLight = {
-			.emissive = {0.0f, 1.3f, 1.3f},
-			.roughness = 0.15f,
-			.metallic = 0.3f,
-			.specularScale = 0.1f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatStageLight = {
+			"StageLight",
+			{
+				.emissive = {0.0f, 1.3f, 1.3f},
+				.roughness = 0.15f,
+				.metallic = 0.3f,
+				.specularScale = 0.1f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatSpotLight = {
-			.emissive = { 1.5f, 1.5f, 1.5f },
-			.roughness = 0.15f,
-			.metallic = 0.3f,
-			.specularScale = 0.1f,
-			.sheen = 0.0f,
-			.wrap = 0.0f,
-			.sheenColor = { 0.0f, 0.0f, 0.0f },
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatSpotLight = {
+			"SpotLight",
+			{
+				.emissive = { 1.5f, 1.5f, 1.5f },
+				.roughness = 0.15f,
+				.metallic = 0.3f,
+				.specularScale = 0.1f,
+				.sheen = 0.0f,
+				.wrap = 0.0f,
+				.sheenColor = { 0.0f, 0.0f, 0.0f },
+				.fabricFreq = 0.0f
+			}
 		};
 
 		constexpr MeshConfig kMeshConfig[] = {
@@ -119,17 +143,7 @@ namespace Objects::Models
 	LiveStage::LiveStage()
 		: Model(L"assets/models/LiveStage/LiveStage.fbx", false, true, true)
 	{
-		for (int i = 0; i < m_meshes.size(); i++)
-		{
-			if (i < std::size(kMeshConfig)) {
-				m_materialParams[i] = kMeshConfig[i].material;
-				m_shaderTypes[i] = kMeshConfig[i].shaderType;
-			}
-			else {
-				m_materialParams[i] = kMatStageMain;
-				m_shaderTypes[i] = ShaderType::Default;
-			}
-		}
+		ApplyMeshConfigs(kMeshConfig, std::size(kMeshConfig), kMatStageSub, ShaderType::Default);
 	}
 
 	void LiveStage::LoadMaterial(
@@ -140,7 +154,7 @@ namespace Objects::Models
 	{
 		auto device = g_Engine->Device();
 
-		for (size_t i = 0; i < m_meshes.size(); i++)
+		for (size_t i = 0; i < m_meshes.size() && i<std::size(kMeshConfig); i++)
 		{
 			auto mainTex = Texture2D::Get(kMeshConfig[i].texPath);
 			if (!mainTex)

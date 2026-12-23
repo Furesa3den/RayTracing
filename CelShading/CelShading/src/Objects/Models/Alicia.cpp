@@ -8,59 +8,74 @@ namespace Objects::Models
 {
 	namespace
 	{
-		constexpr MaterialParam kMatSkin = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.65f,
-			.metallic = 0.0f,
-			.specularScale = 0.15f,
-			.sheen = 0.0f,
-			.wrap = 0.75f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatSkin = {
+			"Skin",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.65f,
+				.metallic = 0.0f,
+				.specularScale = 0.15f,
+				.sheen = 0.0f,
+				.wrap = 0.75f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatEye = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.65f,
-			.metallic = 0.0f,
-			.specularScale = 0.15f,
-			.sheen = 0.0f,
-			.wrap = 0.15f,
-			.sheenColor = {0.0f, 0.0f, 0.0f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatEye = {
+			"Eye",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.65f,
+				.metallic = 0.0f,
+				.specularScale = 0.15f,
+				.sheen = 0.0f,
+				.wrap = 0.15f,
+				.sheenColor = {0.0f, 0.0f, 0.0f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatHair = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.35f,
-			.metallic = 0.05f,
-			.specularScale = 0.35f,
-			.sheen = 0.05f,
-			.wrap = 0.20f,
-			.sheenColor = {1.0f, 0.85f, 0.65f},
-			.fabricFreq = 0.0f
+		constexpr MaterialPreset kMatHair = {
+			"Hair",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.35f,
+				.metallic = 0.05f,
+				.specularScale = 0.35f,
+				.sheen = 0.05f,
+				.wrap = 0.20f,
+				.sheenColor = {1.0f, 0.85f, 0.65f},
+				.fabricFreq = 0.0f
+			}
 		};
 
-		constexpr MaterialParam kMatClothing = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.85f,
-			.metallic = 0.00f,
-			.specularScale = 0.02f,
-			.sheen = 0.12f,
-			.wrap = 0.65f,
-			.sheenColor = {1.0f, 1.0f, 1.0f},
-			.fabricFreq = 500.0f
+		constexpr MaterialPreset kMatClothing = {
+			"Clothing",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.85f,
+				.metallic = 0.00f,
+				.specularScale = 0.02f,
+				.sheen = 0.12f,
+				.wrap = 0.65f,
+				.sheenColor = {1.0f, 1.0f, 1.0f},
+				.fabricFreq = 500.0f
+			}
 		};
 
-		constexpr MaterialParam kMatRibon = {
-			.emissive = {0.0f, 0.0f, 0.0f},
-			.roughness = 0.600f,
-			.metallic = 0.010f,
-			.specularScale = 0.02f,
-			.sheen = 0.85f,
-			.wrap = 0.0f,
-			.sheenColor = {1.0f, 1.0f, 1.0f},
-			.fabricFreq = 800.0f
+		constexpr MaterialPreset kMatRibon = {
+			"Ribon",
+			{
+				.emissive = {0.0f, 0.0f, 0.0f},
+				.roughness = 0.600f,
+				.metallic = 0.010f,
+				.specularScale = 0.02f,
+				.sheen = 0.85f,
+				.wrap = 0.0f,
+				.sheenColor = {1.0f, 1.0f, 1.0f},
+				.fabricFreq = 800.0f
+			}
 		};
 
 		constexpr MeshConfig kMeshConfig[] = {
@@ -89,17 +104,7 @@ namespace Objects::Models
 	Alicia::Alicia()
 		: Model(L"assets/models/Alicia/Alicia_solid_Unity.FBX", false, true, true)
 	{
-		for (int i = 0; i < m_meshes.size(); i++)
-		{
-			if (i < std::size(kMeshConfig)) {
-				m_materialParams[i] = kMeshConfig[i].material;
-				m_shaderTypes[i] = kMeshConfig[i].shaderType;
-			}
-			else {
-				m_materialParams[i] = kMatSkin;
-				m_shaderTypes[i] = ShaderType::Default;
-			}
-		}
+		ApplyMeshConfigs(kMeshConfig, std::size(kMeshConfig), kMatSkin, ShaderType::Default);
 	}
 
 	void Alicia::LoadMaterial(

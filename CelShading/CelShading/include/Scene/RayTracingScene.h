@@ -99,15 +99,10 @@ private:
 	ComPtr<ID3D12Resource> m_bloomBufferA;     // 低解像度ブルームA(R16G16B16A16_FLOAT)
 	ComPtr<ID3D12Resource> m_bloomBufferB;     // 低解像度ブルームB(R16G16B16A16_FLOAT)
 
-	static constexpr UINT kVolFogDownScale = 4; // 1/X ボリュームフォグ解像度
 	UINT m_volFogWidth = 0;
 	UINT m_volFogHeight = 0;
-
-	static constexpr UINT kReflectionScale = 1; // 1/X 反射解像度
 	UINT m_reflWidth = 0;
 	UINT m_reflHeight = 0;
-
-	static constexpr UINT kBloomDownScale = 4; // 1/X ブルーム解像度
 	UINT m_bloomWidth  = 0;
 	UINT m_bloomHeight = 0;
 
@@ -158,6 +153,12 @@ private:
 	bool CreateDxrDescriptorHeap();
 	void UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT currentIndex);
 
+	bool CreateTex2DUAV(
+		DXGI_FORMAT fmt, UINT w, UINT h,
+		ComPtr<ID3D12Resource>& outRes, const char* label);
+	void RegisterTexUAV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt);
+	void RegisterTexSRV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt);
+	bool ApplyPassScalesIfNeeded();
 
 	// ── マテリアルバッファ（グローバル StructuredBuffer 用） ────────────────
 	ComPtr<ID3D12Resource> m_materialBuffer[Engine::FRAME_BUFFER_COUNT];
@@ -179,6 +180,8 @@ private:
 
 	Tools::SceneControlGUI m_sceneGui;
 	Tools::ReflectionBlurParams m_reflBlurParams;
+	Tools::PassScaleParams m_passScales;
+	Tools::PassScaleParams m_appliedPassScales;
 
 	// ── ヘルパー ──────────────────────────────────────────────────────────────
 	// GPU上にバッファを確保する汎用ヘルパー

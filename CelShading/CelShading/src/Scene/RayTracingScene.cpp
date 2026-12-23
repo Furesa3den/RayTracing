@@ -231,7 +231,15 @@ bool RayTracingScene::Init()
 	m_prevTime = std::chrono::steady_clock::now();
 
 	g_Engine->SetCustomGuiCallback([this]() {
-		m_sceneGui.Draw(m_models[0], m_spotLightCtrl, m_reflBlurParams);
+		Tools::SceneControlContext guiCtx = {
+			.models = m_models,
+			.modelCount = kModelCount,
+			.animModel = m_models[0],
+			.spotCtrl = &m_spotLightCtrl,
+			.reflBlur = &m_reflBlurParams,
+			.passScales = &m_passScales,
+		};
+		m_sceneGui.Draw(guiCtx);
 	});
 
 	DebugLog("レイトレーシングシーンの初期化に成功\n");
@@ -243,6 +251,8 @@ bool RayTracingScene::Init()
 // ─────────────────────────────────────────────────────────────────────────────
 void RayTracingScene::Update()
 {
+	ApplyPassScalesIfNeeded();
+
 	// 経過時間(秒)を算出(ウィンドウ移動などで極端に大きくなった場合の上限ガードつき)
 	auto now = std::chrono::steady_clock::now();
 	float deltaTime = std::chrono::duration<float>(now - m_prevTime).count();
@@ -309,22 +319,20 @@ void RayTracingScene::Update()
 
 	if (m_models[1])
 	{
-		auto& stageMats = m_models[1]->GetMaterialParams();
-		const XMFLOAT3 emissiveColor = HSVToLinearRGB(baseHue + 0.25f, 0.85f, 1.0f);
-		constexpr float kStageLightBoost = 1.3f; // HDRブルーム用の輝度倍率
-		const float luma = 0.2126f * emissiveColor.x + 0.7152f * emissiveColor.y + 0.0722f * emissiveColor.z;
-		const float gain = std::clamp(0.45f / (std::max)(luma, 0.08f), 0.7f, 2.2f);
-		const XMFLOAT3 boosted = {
-			emissiveColor.x * kStageLightBoost * gain,
-			emissiveColor.y * kStageLightBoost * gain,
-			emissiveColor.z * kStageLightBoost * gain
-		};
+		const int stageLightSlot = m_models[1]->FindMaterialSlotIndex("StageLight");
+		if (stageLightSlot >= 0 && !m_models[1]->GetMaterialSlot(static_cast<size_t>(stageLightSlot)).userModified) {
+			const XMFLOAT3 emissiveColor = HSVToLinearRGB(baseHue + 0.25f, 0.85f, 1.0f);
+			constexpr float kStageLightBoost = 1.3f; // HDRブルーム用の輝度倍率
+			const float luma = 0.2126f * emissiveColor.x + 0.7152f * emissiveColor.y + 0.0722f * emissiveColor.z;
+			const float gain = std::clamp(0.45f / (std::max)(luma, 0.08f), 0.7f, 2.2f);
 
-		if (stageMats.size() > 13)
-		{
-			stageMats[11].emissive = boosted;
-			stageMats[12].emissive = boosted;
-			stageMats[13].emissive = boosted;
+			MaterialParam mat = m_models[1]->GetMaterialSlot(static_cast<size_t>(stageLightSlot)).param;
+			mat.emissive = {
+				emissiveColor.x * kStageLightBoost * gain,
+				emissiveColor.y * kStageLightBoost * gain,
+				emissiveColor.z * kStageLightBoost * gain
+			};
+			m_models[1]->SetMaterialSlotParam(static_cast<size_t>(stageLightSlot), mat, false);
 		}
 	}
 
@@ -576,49 +584,45 @@ void RayTracingScene::UpdateTLAS(ID3D12GraphicsCommandList4* cmd, UINT currentIn
 // ─────────────────────────────────────────────────────────────────────────────
 bool RayTracingScene::CreateOutputBuffer()
 {
-	auto device = g_Engine->Device();
-	auto heapProp = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-
-	auto createTex2D = [&](DXGI_FORMAT fmt, UINT w, UINT h, ComPtr<ID3D12Resource>& outRes, const char* label) -> bool {
-		auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
-			fmt, w, h, 1, 1, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-		HRESULT hr = device->CreateCommittedResource(
-			&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
-			IID_PPV_ARGS(outRes.GetAddressOf())
-		);
-		if (FAILED(hr)) {
-			DebugLog("%sの生成に失敗\n", label);
-			return false;
-		}
-		return true;
-	};
+	const UINT volScale = static_cast<UINT>(std::clamp(m_passScales.volFogDownScale, 1, 8));
+	const UINT reflScale = static_cast<UINT>(std::clamp(m_passScales.reflectionDownScale, 1, 8));
+	const UINT bloomScale = static_cast<UINT>(std::clamp(m_passScales.bloomDownScale, 1, 8));
 	
-	m_volFogWidth   = (WINDOW_WIDTH + kVolFogDownScale - 1) / kVolFogDownScale;
-	m_volFogHeight  = (WINDOW_HEIGHT + kVolFogDownScale - 1) / kVolFogDownScale;
-	m_reflWidth = (WINDOW_WIDTH + kReflectionScale - 1) / kReflectionScale;
-	m_reflHeight = (WINDOW_HEIGHT + kReflectionScale - 1) / kReflectionScale;
-	m_bloomWidth  = (WINDOW_WIDTH + kBloomDownScale - 1) / kBloomDownScale;
-	m_bloomHeight = (WINDOW_HEIGHT + kBloomDownScale - 1) / kBloomDownScale;
+	m_volFogWidth   = (WINDOW_WIDTH + volScale - 1) / volScale;
+	m_volFogHeight  = (WINDOW_HEIGHT + volScale - 1) / volScale;
+	m_reflWidth = (WINDOW_WIDTH + reflScale - 1) / reflScale;
+	m_reflHeight = (WINDOW_HEIGHT + reflScale - 1) / reflScale;
+	m_bloomWidth  = (WINDOW_WIDTH + bloomScale - 1) / bloomScale;
+	m_bloomHeight = (WINDOW_HEIGHT + bloomScale - 1) / bloomScale;
 
-	if (!createTex2D(DXGI_FORMAT_R8G8B8A8_UNORM, WINDOW_WIDTH, WINDOW_HEIGHT,
+	if (!CreateTex2DUAV(DXGI_FORMAT_R8G8B8A8_UNORM, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_outputBuffer, "LDR出力バッファ")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_hdrBuffer, "HDR出力バッファ")) return false;
-	if (!createTex2D(DXGI_FORMAT_R32_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R32_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_hitDistBuffer, "ヒット距離バッファ")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_volFogWidth, m_volFogHeight,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, m_volFogWidth, m_volFogHeight,
 		m_volFogBuffer, "フォグバッファ")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
 		m_reflBufferA, "反射バッファA")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, m_reflWidth, m_reflHeight,
 		m_reflBufferB, "反射バッファB")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, WINDOW_WIDTH, WINDOW_HEIGHT,
 		m_reflGuideBuffer, "反射ガイドバッファ")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
 		m_bloomBufferA, "ブルームバッファA")) return false;
-	if (!createTex2D(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
+
+	if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, m_bloomWidth, m_bloomHeight,
 		m_bloomBufferB, "ブルームバッファB")) return false;
+
+	m_appliedPassScales = m_passScales;
 
 	return true;
 }
@@ -1036,6 +1040,48 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	}
 }
 
+bool RayTracingScene::CreateTex2DUAV(
+	DXGI_FORMAT fmt, UINT w, UINT h,
+	ComPtr<ID3D12Resource>& outRes, const char* label)
+{
+	auto heapProp = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
+	auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
+		fmt, w, h, 1, 1, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+
+	HRESULT hr = g_Engine->Device()->CreateCommittedResource(
+		&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
+		D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+		IID_PPV_ARGS(outRes.GetAddressOf()));
+
+	if(FAILED(hr)){
+		DebugLog("%sの生成に失敗 (%ux%u)\n", label, w, h);
+		return false;
+	}
+	return true;
+}
+
+void RayTracingScene::RegisterTexUAV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt){
+	auto cpuHandle = m_dxrDescHeap->GetCPUDescriptorHandleForHeapStart();
+	cpuHandle.ptr += static_cast<SIZE_T>(slot) * m_dxrDescIncrementSize;
+
+	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
+	uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+	uavDesc.Format = fmt;
+	g_Engine->Device()->CreateUnorderedAccessView(res, nullptr, &uavDesc, cpuHandle);
+}
+
+void RayTracingScene::RegisterTexSRV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt){
+	auto cpuHandle = m_dxrDescHeap->GetCPUDescriptorHandleForHeapStart();
+	cpuHandle.ptr += static_cast<SIZE_T>(slot) * m_dxrDescIncrementSize;
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	srvDesc.Format = fmt;
+	srvDesc.Texture2D.MipLevels = 1;
+	g_Engine->Device()->CreateShaderResourceView(res, &srvDesc, cpuHandle);
+}
+
 bool RayTracingScene::CreateMaterialBuffers()
 {
 	if (m_totalMeshes == 0) return true;
@@ -1057,6 +1103,92 @@ bool RayTracingScene::CreateMaterialBuffers()
 
 		SyncMaterialBuffer(f);
 	}
+	return true;
+}
+
+bool RayTracingScene::ApplyPassScalesIfNeeded(){
+	if (m_passScales == m_appliedPassScales) return false;
+	if (!m_dxrDescHeap) return false;
+
+	const bool changeVolFog = (m_passScales.volFogDownScale != m_appliedPassScales.volFogDownScale);
+	const bool changeRefl = (m_passScales.reflectionDownScale != m_appliedPassScales.reflectionDownScale);
+	const bool changeBloom = (m_passScales.bloomDownScale != m_appliedPassScales.bloomDownScale);
+
+	UINT newVolW = m_volFogWidth, newVolH = m_volFogHeight;
+	UINT newReflW = m_reflWidth, newReflH = m_reflHeight;
+	UINT newBloomW = m_reflWidth, newBloomH = m_bloomHeight;
+
+	ComPtr<ID3D12Resource> newVolFog;
+	ComPtr<ID3D12Resource> newReflA, newReflB;
+	ComPtr<ID3D12Resource> newBloomA, newBloomB;
+
+	if(changeVolFog){
+		const UINT s = static_cast<UINT>(std::clamp(m_passScales.volFogDownScale, 1, 8));
+		newVolW = (WINDOW_WIDTH + s - 1) / s;
+		newVolH = (WINDOW_HEIGHT + s - 1) / s;
+		if(!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, newVolW, newVolH, newVolFog, "フォグバッファ再生成")){
+			m_passScales = m_appliedPassScales;
+			return false;
+		}
+	}
+
+	if(changeRefl){
+		const UINT s = static_cast<UINT>(std::clamp(m_passScales.reflectionDownScale, 1, 8));
+		newReflW = (WINDOW_WIDTH + s - 1) / s;
+		newReflH = (WINDOW_HEIGHT + s - 1) / s;
+		if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, newReflW, newReflH, newReflA, "反射バッファA再生成")
+			|| !CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, newReflW, newReflH, newReflB, "反射バッファB再生成"))
+		{
+			m_passScales = m_appliedPassScales;
+			return false;
+		}
+	}
+
+	if (changeBloom) {
+		const UINT s = static_cast<UINT>(std::clamp(m_passScales.bloomDownScale, 1, 8));
+		newBloomW = (WINDOW_WIDTH + s - 1) / s;
+		newBloomH = (WINDOW_HEIGHT + s - 1) / s;
+		if (!CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, newBloomW, newBloomH, newBloomA, "ブルームバッファA再生成")
+			|| !CreateTex2DUAV(DXGI_FORMAT_R16G16B16A16_FLOAT, newBloomW, newBloomH, newBloomB, "ブルームバッファB再生成"))
+		{
+			m_passScales = m_appliedPassScales;
+			return false;
+		}
+	}
+
+	g_Engine->WaitForGpu();
+
+	if(changeVolFog){
+		m_volFogBuffer = std::move(newVolFog);
+		m_volFogWidth = newVolW;
+		m_volFogHeight = newVolH;
+		RegisterTexUAV(SLOT_VOLFOG_UAV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexSRV(SLOT_VOLFOG_SRV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	}
+
+	if (changeRefl) {
+		m_reflBufferA = std::move(newReflA);
+		m_reflBufferB = std::move(newReflB);
+		m_reflWidth = newReflW;
+		m_reflHeight = newReflH;
+		RegisterTexUAV(SLOT_REFL_A_UAV, m_reflBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexUAV(SLOT_REFL_B_UAV, m_reflBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexSRV(SLOT_REFL_A_SRV, m_reflBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexSRV(SLOT_REFL_B_SRV, m_reflBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	}
+
+	if (changeBloom) {
+		m_bloomBufferA = std::move(newBloomA);
+		m_bloomBufferB = std::move(newBloomB);
+		m_bloomWidth = newBloomW;
+		m_bloomHeight = newBloomH;
+		RegisterTexUAV(SLOT_BLOOM_A_UAV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexUAV(SLOT_BLOOM_B_UAV, m_bloomBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexSRV(SLOT_BLOOM_A_SRV, m_bloomBufferA.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+		RegisterTexSRV(SLOT_BLOOM_B_SRV, m_bloomBufferB.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
+	}
+
+	m_appliedPassScales = m_passScales;
 	return true;
 }
 
