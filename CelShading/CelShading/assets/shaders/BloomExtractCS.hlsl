@@ -49,10 +49,10 @@ void main(uint3 dtid : SV_DispatchThreadID )
     else
     {
         float2 offset = (scale * 0.25f) * invFull;
-        float3 c0 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-offset.x, -offset.y) * invFull, 0).rgb;
-        float3 c1 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(offset.x, -offset.y) * invFull, 0).rgb;
-        float3 c2 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-offset.x, offset.y) * invFull, 0).rgb;
-        float3 c3 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(offset.x, offset.y) * invFull, 0).rgb;
+        float3 c0 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-offset.x, -offset.y), 0).rgb;
+        float3 c1 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(offset.x, -offset.y), 0).rgb;
+        float3 c2 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-offset.x, offset.y), 0).rgb;
+        float3 c3 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(offset.x, offset.y), 0).rgb;
 
         avgColor = (c0 + c1 + c2 + c3) * 0.25f;
         
