@@ -202,6 +202,56 @@ bool RayTracingScene::Init()
 			SLOT_TEX_BEGIN + m_meshBase[m] * SLOT_PER_MESH, SLOT_PER_MESH);
 	}
 
+	// ── モニター1枚に前フレーム描画結果(m_outputBuffer)を割り当て ───────────
+	{
+		// 1フレーム目の未定義データに寄るノイズ・ブルーム暴走を防ぐため黒で初期化
+		const auto texDesc = m_outputBuffer->GetDesc();
+		D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
+		UINT64 totalBytes = 0;
+		device->GetCopyableFootprints(&texDesc, 0, 1, 0, &footprint, nullptr, nullptr, &totalBytes);
+
+		ComPtr<ID3D12Resource> zeroUpload = CreateBuffer(
+			totalBytes,
+			D3D12_RESOURCE_FLAG_NONE,
+			D3D12_RESOURCE_STATE_GENERIC_READ,
+			D3D12_HEAP_TYPE_UPLOAD);
+
+		if(zeroUpload){
+			void* mapped = nullptr;
+			if(SUCCEEDED(zeroUpload->Map(0, nullptr, &mapped))){
+				std::memset(mapped, 0, static_cast<size_t>(totalBytes));
+				zeroUpload->Unmap(0, nullptr);
+			}
+
+			g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd) {
+				D3D12_RESOURCE_BARRIER toCopyDst = CD3DX12_RESOURCE_BARRIER::Transition(
+					m_outputBuffer.Get(),
+					D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+					D3D12_RESOURCE_STATE_COPY_DEST);
+				cmd->ResourceBarrier(1, &toCopyDst);
+
+				CD3DX12_TEXTURE_COPY_LOCATION dst(m_outputBuffer.Get(), 0);
+				CD3DX12_TEXTURE_COPY_LOCATION src(zeroUpload.Get(), footprint);
+				cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+
+				D3D12_RESOURCE_BARRIER toUav = CD3DX12_RESOURCE_BARRIER::Transition(
+					m_outputBuffer.Get(),
+					D3D12_RESOURCE_STATE_COPY_DEST,
+					D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+				cmd->ResourceBarrier(1, &toUav);
+			});
+		}
+
+		// LiveStageのモニターメッシュのテクスチャSRVをm_outputBufferへ差し替え
+		constexpr UINT kLiveMonitorMeshIndex = 2;
+		if(m_models[1] && kLiveMonitorMeshIndex < m_models[1]->GetMeshes().size())
+		{
+			const UINT g = m_meshBase[1] + kLiveMonitorMeshIndex;
+			const UINT texSlot = SLOT_TEX_BEGIN + g * SLOT_PER_MESH;
+			RegisterTexSRV(texSlot, m_outputBuffer.Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+		}
+	}
+
 	// ── シェーダーテーブル ──────────────────────────────────────────────────
 	std::vector<HitGroupRecordInput> hitRecords(m_totalMeshes);
 	const D3D12_GPU_DESCRIPTOR_HANDLE heapGpuStart = m_dxrDescHeap->GetGPUDescriptorHandleForHeapStart();
@@ -788,6 +838,14 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	// =========================================================================
 	//  Pass 1: フル解像度HDRレイトレーシング (RayGen)
 	// =========================================================================
+	// 前フレームの最終出力をモニターSRVとして参照できるようUAV→SRVへ遷移
+	{
+		D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
+			m_outputBuffer.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+			D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+		cmd->ResourceBarrier(1, &barrier);
+	}
 	cmd->SetComputeRootSignature(m_pipeline.GetGlobalRootSignature());
 	cmd->SetPipelineState1(m_pipeline.GetStateObject());
 
@@ -979,12 +1037,17 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 
 	// バリア(3c → Pass 4): BloomA UAV → SRV
 	{
-		D3D12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
-			m_bloomBufferA.Get(),
-			D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-			D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
-		);
-		cmd->ResourceBarrier(1, &barrier);
+		D3D12_RESOURCE_BARRIER barriers[] = {
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_bloomBufferA.Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_outputBuffer.Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+		};
+		cmd->ResourceBarrier(_countof(barriers), barriers);
 	}
 
 	// =========================================================================
