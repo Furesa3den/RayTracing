@@ -252,6 +252,8 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClCompile Include="src\Objects\Models\LiveStage.cpp" />
     <ClCompile Include="src\Objects\Models\VRMModel.cpp" />
     <ClCompile Include="src\Objects\Models\VRMAnimationLoader.cpp" />
+    <ClCompile Include="src\Objects\Models\VRMSpringBone.cpp" />
+    <ClCompile Include="src\Objects\Models\VRMSpringBoneLoader.cpp" />
     <ClCompile Include="src\Objects\Object.cpp" />
     <ClCompile Include="src\Scene\RasterScene.cpp" />
     <ClCompile Include="src\Scene\RayTracingScene.cpp" />
@@ -297,6 +299,8 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClInclude Include="include\Objects\Models\Skeleton.h" />
     <ClInclude Include="include\Objects\Models\VRMModel.h" />
     <ClInclude Include="include\Objects\Models\VRMAnimationLoader.h" />
+    <ClInclude Include="include\Objects\Models\VRMSpringBone.h" />
+    <ClInclude Include="include\Objects\Models\VRMSpringBoneLoader.h" />
     <ClInclude Include="include\Objects\Object.h" />
     <ClInclude Include="include\Objects\Objects.h" />
     <ClInclude Include="include\Scene\RasterScene.h" />

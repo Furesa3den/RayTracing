@@ -16,7 +16,7 @@ namespace GlbJson
 		return static_cast<bool>(ifs);
 	}
 
-	bool ParseBlbJson(const std::vector<uint8_t>& bytes, nlohmann::json& out) {
+	bool ParseGlbJson(const std::vector<uint8_t>& bytes, nlohmann::json& out) {
 		constexpr uint32_t kMagicGlTF = 0x46546C67; // "glTF"
 		constexpr uint32_t kChunkJSON = 0x4E4F534A; // "JSON"
 		if (bytes.size() < 20) return false;

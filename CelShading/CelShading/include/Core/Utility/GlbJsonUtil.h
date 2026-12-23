@@ -17,7 +17,7 @@ namespace GlbJson
 	bool ReadFileBytes(const std::wstring& path, std::vector<uint8_t>& out);
 
 	// glbのチャンクを取り出してパースする
-	bool ParseBlbJson(const std::vector<uint8_t>& bytes, nlohmann::json& out);
+	bool ParseGlbJson(const std::vector<uint8_t>& bytes, nlohmann::json& out);
 
 	// キーを順にたどる。途中でキーがない・オブジェクトでない場合はnullptr
 	const nlohmann::json* FindPath(const nlohmann::json& root, std::initializer_list<const char*> keys);

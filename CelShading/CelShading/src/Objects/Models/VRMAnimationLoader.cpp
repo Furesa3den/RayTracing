@@ -25,26 +25,6 @@ namespace
 		XMMATRIX ParentGlobal;
 	};
 
-	// glb の先頭チャンク(JSON)を取り出してパースする
-	// ヘッダ: magic(4) version(4) length(4) / チャンク: length(4) type(4) data
-	bool ParseGlbJson(const std::vector<uint8_t>& bytes, json& out)
-	{
-		constexpr uint32_t kMagicGlTF = 0x46546C67; // "glTF"
-		constexpr uint32_t kChunkJSON = 0x4E4F534A; // "JSON"
-		if (bytes.size() < 20) return false;
-
-		uint32_t magic = 0, chunkLength = 0, chunkType = 0;
-		std::memcpy(&magic, bytes.data() + 0, 4);
-		std::memcpy(&chunkLength, bytes.data() + 12, 4);
-		std::memcpy(&chunkType, bytes.data() + 16, 4);
-		if (magic != kMagicGlTF || chunkType != kChunkJSON) return false;
-		if (static_cast<size_t>(chunkLength) > bytes.size() - 20) return false;
-
-		const auto* begin = bytes.data() + 20;
-		out = json::parse(begin, begin + chunkLength, nullptr, false);
-		return !out.is_discarded();
-	}
-
 	// VRM 0.x の親指のボーン名を VRM 1.0 の名前へそろえる
 	std::string ToVRM1BoneName(const std::string& vrm0Name)
 	{

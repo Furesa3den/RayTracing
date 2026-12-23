@@ -1,5 +1,6 @@
 #include "Objects/Models/VRMModel.h"
 #include "Objects/Models/VRMAnimationLoader.h"
+#include "Objects/Models/VRMSpringBone.h"
 
 #include <algorithm>
 #include <cwctype>
@@ -127,6 +128,27 @@ namespace Objects::Models {
 		: ModelBase(filePath, false, true, loadBones)
 	{
 		ApplyMeshConfigs(kAliciaMeshConfig, std::size(kAliciaMeshConfig), kMatSkin, ShaderType::Default);
+
+		if (HasSkeleton()) {
+			auto springBone = std::make_unique<VRMSpringBone>();
+			if (springBone->LoadFromVRM(filePath, m_skeleton)) {
+				m_springBone = std::move(springBone);
+			}
+		}
+	}
+
+	VRMModel::~VRMModel() = default;
+
+	bool VRMModel::HasSpringBones() const {
+		return m_springBone && m_springBone->HasSprings();
+	}
+
+	VRMSpringBone* VRMModel::GetSpringBone() {
+		return m_springBone.get();
+	}
+
+	const VRMSpringBone* VRMModel::GetSpringBone() const {
+		return m_springBone.get();
 	}
 
 	bool VRMModel::LoadAnimationClip(const wchar_t* filePath, AnimationClip& outClip)
