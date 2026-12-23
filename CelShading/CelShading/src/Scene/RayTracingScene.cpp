@@ -331,25 +331,6 @@ void RayTracingScene::Update()
 			};
 			m_models[1]->SetMaterialSlotParam(static_cast<size_t>(stageLightSlot), mat, false);
 		}
-
-
-		auto& stageMats = m_models[1]->GetMaterialParams();
-		const XMFLOAT3 emissiveColor = HSVToLinearRGB(baseHue + 0.25f, 0.85f, 1.0f);
-		constexpr float kStageLightBoost = 1.3f; // HDRブルーム用の輝度倍率
-		const float luma = 0.2126f * emissiveColor.x + 0.7152f * emissiveColor.y + 0.0722f * emissiveColor.z;
-		const float gain = std::clamp(0.45f / (std::max)(luma, 0.08f), 0.7f, 2.2f);
-		const XMFLOAT3 boosted = {
-			emissiveColor.x * kStageLightBoost * gain,
-			emissiveColor.y * kStageLightBoost * gain,
-			emissiveColor.z * kStageLightBoost * gain
-		};
-
-		if (stageMats.size() > 13)
-		{
-			stageMats[11].emissive = boosted;
-			stageMats[12].emissive = boosted;
-			stageMats[13].emissive = boosted;
-		}
 	}
 
 	SyncMaterialBuffer(currentIndex);

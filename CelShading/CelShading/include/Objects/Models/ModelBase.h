@@ -49,7 +49,7 @@ namespace Objects
 	struct MeshConfig
 	{
 		const wchar_t* texPath;
-		MaterialParam material;
+		MaterialBinding material;
 		ShaderType shaderType = ShaderType::Default;
 	};
 

@@ -270,6 +270,8 @@ namespace Tools{
 			changed |= ImGui::SliderFloat("Fabric Freq", &edited.fabricFreq, 0.0f, 10000.0f, "%.0f");
 		}
 
+		ImGui::PopItemWidth();
+
 		if (changed) {
 			model.SetMaterialSlotParam(slotIndex, edited, true);
 		}
