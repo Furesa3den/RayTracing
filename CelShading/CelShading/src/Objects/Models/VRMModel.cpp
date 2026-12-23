@@ -162,4 +162,30 @@ namespace Objects::Models {
 		}
 		return ModelBase::LoadAnimationClip(filePath, outClip);
 	}
+
+	void VRMModel::PostEvaluatePose(
+		float deltaTime,
+		std::vector<DirectX::XMMATRIX>& localTransforms,
+		std::vector<DirectX::XMMATRIX>& globalTransforms)
+	{
+		if (!m_springBone) return;
+		m_springBone->Update(
+			deltaTime,
+			m_skeleton,
+			localTransforms,
+			globalTransforms,
+			ComputeWorldToModelRotation());
+	}
+
+	bool VRMModel::NeedsPoseUpdate() const
+	{
+		return m_springBone && m_springBone->NeedsUpdate();
+	}
+
+	void VRMModel::OnAnimationReset()
+	{
+		if (m_springBone) {
+			m_springBone->ResetPose();
+		}
+	}
 }

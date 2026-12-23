@@ -53,6 +53,8 @@ namespace Objects::Models {
 
 		SpringJointParam param = {};
 		SpringJointParam defaultParam = {};
+
+		std::vector<int>descendantNodes; // このジョイントは以下の子孫ノード
 	};
 
 	struct SpringGroup
@@ -98,6 +100,20 @@ namespace Objects::Models {
 
 		void ResetPose();
 
+		// 毎フレームの物理更新と globalTransforms への反映
+		void Update(
+			float deltaTime,
+			const Skeleton & skeleton,
+			std::vector<DirectX::XMMATRIX>&localTransforms,
+			std::vector<DirectX::XMMATRIX>&globalTransforms,
+			const DirectX::XMMATRIX & worldToModelRot);
+
+		// 静止スリープ判定込みでポーズ更新が必要かを返す
+		bool NeedsUpdate() const;
+
+		// GUI から外部パラメータを変更した際にスリープを解除する
+		void WakeUp();
+
 		// GUI向けアクセサ
 		SpringGlobalParams& GetGlobalParams();
 		const SpringGlobalParams GetGlobalParams() const;
@@ -113,8 +129,15 @@ namespace Objects::Models {
 		void ResetAllGroups();
 
 	private:
+		void BuildDescendantTables(const Skeleton& skeleton);
+
 		VRMSpringBoneData m_data;
 		SpringGlobalParams m_global;
 		bool m_needsReset = true;
+		float m_windTime = 0.0f;
+		bool m_prevGlobalEnabled = true;
+		bool m_dirtyOnce = false;
+		bool m_isSettled = false;
+		int m_settledFrames = 0;
 	};
 }

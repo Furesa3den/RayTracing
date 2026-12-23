@@ -108,7 +108,7 @@ namespace Objects
 			const std::vector<ComPtr<ID3D12Resource>>& blas);
 
 		// ボーン行列を計算して指定フレームのGPUバッファへ書き込む
-		void UpdateBoneMatrices(UINT frameIndex);
+		void UpdateBoneMatrices(UINT frameIndex, float deltaTime = 0.0f);
 
 		// GPUスキニングのComputeコマンドを記録する
 		void DispatchSkinning(
@@ -172,6 +172,21 @@ namespace Objects
 			size_t configCount,
 			const MaterialBinding& fallbackMaterial,
 			ShaderType fallbackShader = ShaderType::Default);
+
+		// ポーズ評価後・スキニング行列算出前のフック
+		virtual void PostEvaluatePose(
+			float deltaTime,
+			std::vector<DirectX::XMMATRIX>& localTransforms,
+			std::vector<DirectX::XMMATRIX>& globalTransforms);
+
+		// アニメーション停止中・ミロード時でもポーズ更新が必要か
+		virtual bool NeedsPoseUpdate() const;
+
+		// アニメーション切り替え・リセット・シーク時に呼ばれる通知フック
+		virtual void OnAnimationReset();
+
+		// ワールド方向ベクトルをモデルローカル空間へ変換する回転行列
+		DirectX::XMMATRIX ComputeWorldToModelRotation() const;
 
 		bool CreateVertexBuffer();
 		bool CreateIndexBuffer();
