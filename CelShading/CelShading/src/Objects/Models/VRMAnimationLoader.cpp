@@ -1,8 +1,4 @@
-#ifndef NOMINMAX
-#define NOMINMAX // Windows.h の min/max マクロが nlohmann/json と衝突するのを防ぐ
-#endif
-#include <nlohmann/json.hpp>
-
+#include "Core/Utility/GlbJsonUtil.h"
 #include "Objects/Models/VRMAnimationLoader.h"
 #include "Objects/Models/Skeleton.h"
 #include "Core/App.h"
@@ -13,53 +9,21 @@
 #include <DirectXMath.h>
 #include <cstdint>
 #include <cstring>
-#include <fstream>
-#include <initializer_list>
 #include <unordered_map>
 #include <vector>
 
 using json = nlohmann::json;
 using namespace DirectX;
+using namespace GlbJson;
 
 namespace
 {
-	// キーを順にたどる。途中でキーがない・オブジェクトでない場合は nullptr
-	// (const json の operator[] はキーがないと未定義動作になるため使わない)
-	const json* FindPath(const json& root, std::initializer_list<const char*> keys)
-	{
-		const json* cur = &root;
-		for (const char* key : keys) {
-			if (!cur->is_object()) return nullptr;
-			auto it = cur->find(key);
-			if (it == cur->end()) return nullptr;
-			cur = &(*it);
-		}
-		return cur;
-	}
-
-	int NodeIndexOf(const json& info, const char* key = "node")
-	{
-		if (!info.is_object()) return -1;
-		auto it = info.find(key);
-		return (it != info.end() && it->is_number_integer()) ? it->get<int>() : -1;
-	}
-
 	// ノードの初期姿勢(グローバル行列と親のグローバル行列)
 	struct RestPose
 	{
 		XMMATRIX Global;
 		XMMATRIX ParentGlobal;
 	};
-
-	bool ReadFileBytes(const std::wstring& path, std::vector<uint8_t>& out)
-	{
-		std::ifstream ifs(path, std::ios::binary | std::ios::ate);
-		if (!ifs) return false;
-		out.resize(static_cast<size_t>(ifs.tellg()));
-		ifs.seekg(0, std::ios::beg);
-		ifs.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(out.size()));
-		return static_cast<bool>(ifs);
-	}
 
 	// glb の先頭チャンク(JSON)を取り出してパースする
 	// ヘッダ: magic(4) version(4) length(4) / チャンク: length(4) type(4) data
@@ -79,17 +43,6 @@ namespace
 		const auto* begin = bytes.data() + 20;
 		out = json::parse(begin, begin + chunkLength, nullptr, false);
 		return !out.is_discarded();
-	}
-
-	std::string NodeName(const json& gltf, int nodeIndex)
-	{
-		const json* nodes = FindPath(gltf, { "nodes" });
-		if (!nodes || !nodes->is_array()) return {};
-		if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= nodes->size()) return {};
-		const json& node = (*nodes)[static_cast<size_t>(nodeIndex)];
-		if (!node.is_object()) return {};
-		auto it = node.find("name");
-		return (it != node.end() && it->is_string()) ? it->get<std::string>() : std::string();
 	}
 
 	// VRM 0.x の親指のボーン名を VRM 1.0 の名前へそろえる
