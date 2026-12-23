@@ -22,6 +22,9 @@ namespace Tools{
 		constexpr const char* kIntensityModeNames[] = { "Constant", "Pulse", "Strobe" };
 		constexpr const char* kColorModeNames[] = { "Constant", "LerpTwoColor", "HueCycle" };
 
+		constexpr const int kScaleValues[] = { 1, 2, 4, 8 };
+		constexpr const char* kScaleLabels[] = { "1x", "1/2", "1/4", "1/8" };
+
 		constexpr uint32_t ShaderBit(ShaderType type) {
 			return 1u << static_cast<uint32_t>(type);
 		}
@@ -47,6 +50,23 @@ namespace Tools{
 				out += ShaderTypeToString(static_cast<ShaderType>(i));
 			}
 			return out.empty() ? "Default" : out;
+		}
+
+		bool DrawScaleCombo(const char* label, int& scaleValue, int optionCount){
+			int currentIdx = 0;
+			for(int i=0; i<optionCount; ++i){
+				if(kScaleValues[i] == scaleValue){
+					currentIdx = i;
+					break;
+				}
+			}
+
+			ImGui::SetNextItemWidth(160.0f);
+			if(ImGui::Combo(label, &currentIdx, kScaleLabels, optionCount)){
+				scaleValue = kScaleValues[currentIdx];
+				return true;
+			}
+			return false;
 		}
 	}
 
@@ -80,6 +100,11 @@ namespace Tools{
 			if (ctx.reflBlur) {
 				ImGui::Separator();
 				DrawReflectionBlurSection(*ctx.reflBlur);
+			}
+
+			if(ctx.passScales){
+				ImGui::Separator();
+				DrawPassScaleSection(*ctx.passScales);
 			}
 		}
 		ImGui::End();
@@ -412,6 +437,18 @@ namespace Tools{
 		ImGui::SliderFloat("Depth Thresh", &reflBlur.depthThreshold, 0.005f, 0.25f, "%.3f");
 
 		ImGui::EndDisabled();
+	}
+
+	void SceneControlGUI::DrawPassScaleSection(PassScaleParams& scales){
+		if (!ImGui::CollapsingHeader("Pass Resolution Scale")) return;
+
+		if(ImGui::Button("Reset##PassScales", ImVec2(70.0f, 0.0f))){
+			scales = PassScaleParams{};
+		}
+
+		DrawScaleCombo("Volumetric Fog", scales.volFogDownScale, 4);
+		DrawScaleCombo("Reflection", scales.reflectionDownScale, 4);
+		DrawScaleCombo("Bloom", scales.bloomDownScale, 4);
 	}
 
 	void SceneControlGUI::Toggle() { m_visible = !m_visible; }

@@ -14,7 +14,7 @@ static const float GRAZING_COS_MIN      = 0.05f; // 浅い角度での除算発�
 static const float3 REC709_LUMA_WEIGHTS = float3(0.2126f, 0.7152f, 0.0722f); // 相対輝度を計算する重み係数
 
 // レイトレーシング共通設定定数
-static const float RAY_TMIN = 0.001f; // レイの最小判定距離
+static const float RAY_TMIN = 0.01f; // レイの最小判定距離
 static const float RAY_TMAX = 10000.0f; // レイの最大判定距離
 static const uint INSTANCE_MASK_ALL   = 0xFFu; // 全インスタンスをヒット対象にするマスク
 static const uint RAY_CONTRIB_PRIMARY = 0u; // 通常レイのHitGroupオフセット

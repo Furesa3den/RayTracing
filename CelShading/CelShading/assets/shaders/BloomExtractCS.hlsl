@@ -35,15 +35,29 @@ void main(uint3 dtid : SV_DispatchThreadID )
     uint fullW, fullH;
     g_HdrColorSRV.GetDimensions(fullW, fullH);
     float2 invFull = 1.0f / float2(fullW, fullH);
+    float2 scale = float2(fullW, fullH) / float2(bloomW, bloomH);
     
-    // 4×4ブロックの中心UVから±1テクセルの4点をバイリニア取得（全16テクセル平均）
-    float2 centerUv = (float2(dtid.xy) * 4.0f + 2.0f) * invFull;
-    float3 c0 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-1.0f, -1.0f) * invFull, 0).rgb;
-    float3 c1 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2( 1.0f, -1.0f) * invFull, 0).rgb;
-    float3 c2 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-1.0f,  1.0f) * invFull, 0).rgb;
-    float3 c3 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2( 1.0f,  1.0f) * invFull, 0).rgb;
+    // 出力テクセル中心に対応する正規化UV
+    float2 centerUv = (float2(dtid.xy) + 0.5f) / float2(bloomW, bloomH);
+    
+    float3 avgColor;
+    if (scale.x <= 1.0f && scale.y <= 1.0f)
+    {
+        // 等倍時はそのまま1点サンプリング
+        avgColor = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv, 0).rgb;
+    }
+    else
+    {
+        float2 offset = (scale * 0.25f) * invFull;
+        float3 c0 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-offset.x, -offset.y) * invFull, 0).rgb;
+        float3 c1 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(offset.x, -offset.y) * invFull, 0).rgb;
+        float3 c2 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(-offset.x, offset.y) * invFull, 0).rgb;
+        float3 c3 = g_HdrColorSRV.SampleLevel(g_LinearClamp, centerUv + float2(offset.x, offset.y) * invFull, 0).rgb;
 
-    float3 avgColor = (c0 + c1 + c2 + c3) * 0.25f;
+        avgColor = (c0 + c1 + c2 + c3) * 0.25f;
+        
+    }
+    
     float3 bright = ExtractBrightColor(avgColor, g_Threshold, g_Knee);
 
     g_Output[dtid.xy] = float4(bright, 1.0f);

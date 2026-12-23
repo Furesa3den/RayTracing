@@ -17,6 +17,15 @@ namespace Tools{
 		float depthThreshold = 0.20f; // 相対深度差の許容上限
 	};
 
+	struct PassScaleParams
+	{
+		int volFogDownScale = 4;
+		int reflectionDownScale = 1;
+		int bloomDownScale = 4;
+
+		bool operator==(const PassScaleParams&) const = default;
+	};
+
 	struct SceneControlContext
 	{
 		Objects::ModelBase* const* models = nullptr;
@@ -24,6 +33,7 @@ namespace Tools{
 		Objects::ModelBase* animModel = nullptr;
 		Objects::Lights::SpotLightController* spotCtrl = nullptr;
 		ReflectionBlurParams* reflBlur = nullptr;
+		PassScaleParams* passScales = nullptr;
 	};
 
 	class SceneControlGUI {
@@ -46,6 +56,8 @@ namespace Tools{
 
 		void DrawSpotLightSection(Objects::Lights::SpotLightController& spotCtrl);
 		void DrawReflectionBlurSection(ReflectionBlurParams& reflBlur);
+
+		void DrawPassScaleSection(PassScaleParams& scales);
 
 	private:
 		static constexpr float kWindwoWidth = 360.0f;
