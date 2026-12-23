@@ -183,6 +183,7 @@ bool RayTracingPipeline::CreateStateObject()
 	D3D12_EXPORT_DESC rgExports[] = {
 		{RTShaders::kRayGenName, nullptr, D3D12_EXPORT_FLAG_NONE},
 		{RTShaders::kRayGenVolFogName, nullptr, D3D12_EXPORT_FLAG_NONE},
+		{RTShaders::kRayGenSubCamName, nullptr, D3D12_EXPORT_FLAG_NONE},
 	};
 	D3D12_EXPORT_DESC msExports[] = {
 		{RTShaders::kMissName, nullptr, D3D12_EXPORT_FLAG_NONE},
@@ -601,13 +602,14 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 	{
 		void* rayGenId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kRayGenName);
 		void* rayGenVolFogId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kRayGenVolFogName);
-		if (!rayGenId || !rayGenVolFogId)
+		void* rayGenSubComId = m_rtStateObjectProps->GetShaderIdentifier(RTShaders::kRayGenSubCamName);
+		if (!rayGenId || !rayGenVolFogId || !rayGenSubComId)
 		{
 			DebugLog("RayGenのShaderIdentifier取得に失敗\n");
 			return false;
 		}
 
-		constexpr UINT64 rayGenRecordCount = 2;
+		constexpr UINT64 rayGenRecordCount = 3;
 		m_rayGenRecordSize = baseRecordSize;
 		m_rayGenTable = CreateUploadBuffer(baseRecordSize * rayGenRecordCount);
 
@@ -617,6 +619,8 @@ bool RayTracingPipeline::BuildShaderTable(const std::vector<HitGroupRecordInput>
 		memcpy(pMapped + m_rayGenRecordSize * 0, rayGenId, kShaderIdentifierSize);
 		// スロット1: RayGen_VolFog
 		memcpy(pMapped + m_rayGenRecordSize * 1, rayGenVolFogId, kShaderIdentifierSize);
+		// スロット2: RayGen_SubCamera
+		memcpy(pMapped + m_rayGenRecordSize * 2, rayGenSubComId, kShaderIdentifierSize);
 		m_rayGenTable->Unmap(0, nullptr);
 	}
 

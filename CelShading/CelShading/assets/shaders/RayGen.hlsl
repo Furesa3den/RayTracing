@@ -136,3 +136,79 @@ void RayGen_VolFog()
     // RGB = 光芒、A = バイラテラル判定用の基準距離
     g_VolFog[fogIndex] = float4(volLight, hitDist);
 }
+
+static const float SUBCAM_EXPOSERE = 1.0f; // 2カメ映像の露出調整用
+
+float3 ACESFilm_SubCam(float3 x)
+{
+    const float a = 2.51f;
+    const float b = 0.03f;
+    const float c = 2.43f;
+    const float d = 0.59f;
+    const float e = 0.14f;
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+float3 LinearToSRGB_SubCam(float3 lin)
+{
+    lin = saturate(lin);
+    float3 low = lin * 12.92f;
+    float3 high = 1.055f * pow(max(lin, POW_MIN_EPSILON), 1.0f / 2.4f) - 0.055f;
+    return lerp(low, high, step(0.0031308f, lin));
+}
+
+[shader("raygeneration")]
+void RayGen_SubCamera()
+{
+    uint2 launchIndex = DispatchRaysIndex().xy;
+    uint2 launchDim = DispatchRaysDimensions().xy;
+    
+    float2 ndc = ((float2(launchIndex) + PIXEL_CENTER_OFFSET) / float2(launchDim)) * 2.0f - 1.0f;
+    ndc.y = -ndc.y;
+    
+    float4 rayTargetView = mul(g_ProjInv, float4(ndc, 1.0f, 1.0f));
+    rayTargetView.xyz /= rayTargetView.w;
+    
+    float3 rayOriginWorld = mul(g_ViewInv, float4(0.0f, 0.0f, 0.0f, 1.0f)).xyz;
+    float3 rayTargetWorld = mul(g_ViewInv, float4(rayTargetView.xyz, 1.0f)).xyz;
+    float3 rayDirection = normalize(rayTargetWorld - rayOriginWorld);
+    
+    RayDesc ray;
+    ray.Origin = rayOriginWorld;
+    ray.Direction = rayDirection;
+    ray.TMin = RAY_TMIN;
+    ray.TMax = RAY_TMAX;
+    
+    RayPayload payload;
+    payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    payload.Depth = 0u;
+    payload.HitDistance = RAY_TMAX;
+    payload.ReflectionColor = 0.0f.xxx;
+    payload.ReflectionDistance = -1.0f;
+    payload.SurfaceNormal = 0.0f.xxx;
+    payload.SurfaceRoughness = -1.0f;
+    
+#ifndef CULL_BACK_FACES
+#define CULL_BACK_FACES 1
+#endif
+#if CULL_BACK_FACES
+    const uint rayFlags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
+#else
+    const uint rayFlags = RAY_FLAG_NONE;
+#endif
+
+    CountRay(RAY_STAT_PRIMARY);
+    TraceRay(
+        g_TLAS,
+        rayFlags,
+        INSTANCE_MASK_ALL,
+        RAY_CONTRIB_PRIMARY,
+        GEOM_STRIDE_PRIMARY,
+        MISS_INDEX_PRIMARY,
+        ray,
+        payload);
+    
+    float3 ldr = ACESFilm_SubCam(payload.Color.rgb * SUBCAM_EXPOSERE);
+    float3 srgb = LinearToSRGB_SubCam(ldr);
+    g_Output[launchIndex] = float4(srgb, 1.0f);
+}
