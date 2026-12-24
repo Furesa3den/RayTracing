@@ -178,11 +178,17 @@ private:
 	void SyncMaterialBuffer(UINT frameIndex);
 
 	// ── レイ本数計測用バッファ（GPU カウンタ） ────────────────────────────
+	enum RayStatCamera : UINT {
+		RAY_CAM_MAIN = 0,
+		RAY_CAM_SUB = 1,
+		RAY_CAM_COUNT
+	};
+	
 	static constexpr UINT kRayStatCount = 4;
-	ComPtr<ID3D12Resource> m_rayCountBuffer;
+	ComPtr<ID3D12Resource> m_rayCountBuffer[RAY_CAM_COUNT];
 	ComPtr<ID3D12Resource> m_rayCountZeroUpload;
-	ComPtr<ID3D12Resource> m_rayCountReadback[Engine::FRAME_BUFFER_COUNT];
-	const uint32_t* m_mappedRayCountReadback[Engine::FRAME_BUFFER_COUNT] = {};
+	ComPtr<ID3D12Resource> m_rayCountReadback[Engine::FRAME_BUFFER_COUNT][RAY_CAM_COUNT];
+	const uint32_t* m_mappedRayCountReadback[Engine::FRAME_BUFFER_COUNT][RAY_CAM_COUNT] = {};
 	bool m_rayCountReady[Engine::FRAME_BUFFER_COUNT] = {};
 
 	bool CreateRayCountBuffers();
