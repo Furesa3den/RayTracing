@@ -297,6 +297,8 @@ void RayTracingScene::Update()
 		}
 	}
 
+	if (input.IsKeyTriggered('P'))m_models[0]->SetAnimPaused(!m_models[0]->IsAnimPaused());
+
 	// プリセット切り替え
 	if (input.IsKeyTriggered('1'))m_spotLightCtrl.ApplyPreset(StageLightPreset::Static);
 	if (input.IsKeyTriggered('2'))m_spotLightCtrl.ApplyPreset(StageLightPreset::LiveSweep);
