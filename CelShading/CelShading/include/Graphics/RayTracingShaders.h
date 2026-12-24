@@ -25,6 +25,7 @@ namespace RTShaders
 	// ── RayGen / Miss エントリポイント名 ────────────────────────────────────
 	inline constexpr const wchar_t* kRayGenName = L"RayGen";
 	inline constexpr const wchar_t* kRayGenVolFogName = L"RayGen_VolFog";
+	inline constexpr const wchar_t* kRayGenSubCamName = L"RayGen_SubCamera";
 	inline constexpr const wchar_t* kMissName = L"Miss";
 	inline constexpr const wchar_t* kShadowMissName = L"ShadowMiss";
 
