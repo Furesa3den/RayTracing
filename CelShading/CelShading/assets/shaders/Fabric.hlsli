@@ -3,28 +3,11 @@
 
 #include "Common.hlsli"
 
-// ── 織り目（Weave）ディテール ─────────────────────────────────────────────
-static const float WEAVE_FADE_END_LOD = 4.0f; // 織り目が完全に消える LOD 値（モアレ防止）
-static const float WEAVE_BUMP_STRENGTH = 0.10f; // 織り目による法線凹凸の強さ (目安: 0.15～0.35)
-static const float WEAVE_ALBEDO_AMP = 0.01f; // 織り目によるアルベド明暗の変化幅
-
-// ── 厚塗りテクスチャの影緩和（デライト） ──────────────────────────────────
-static const float DELIGHT_GAMMA = 0.88f; // 暗部を持ち上げるガンマ値 (<1.0 で影を和らげる)
-static const float DELIGHT_BLEND = 0.15f; // 元の色と影緩和後の色のブレンド率
-
 // ── Oren-Nayar 定性近似モデルの理論係数 ────────────────────────────────────
 static const float OREN_NAYAR_A_SCALE = 0.50f; // ベース拡散項Aの減衰係数
 static const float OREN_NAYAR_A_OFFSET = 0.33f; // ベース拡散項Aの分母オフセット
 static const float OREN_NAYAR_B_SCALE = 0.45f; // 後方散乱項Bの強度係数
 static const float OREN_NAYAR_B_OFFSET = 0.09f; // 後方散乱項Bの分母オフセット
-
-// ── 起毛の輪郭光沢（Sheen） ───────────────────────────────────────────────
-static const float SHEEN_RIM_POWER = 4.0f; // 輪郭光沢の鋭さ（大きいほど縁だけに細く光る）
-static const float SHEEN_DARK_BASE = 0.25f; // 影側でも残す起毛光沢の最低割合 (0.25～1.0)
-static const float SHEEN_ALBEDO_LIFT = 0.05f; // 生地色を起毛光沢に混ぜる際の明るさ底上げ
-static const float SHEEN_TINT_BLEND = 0.50f; // sheenColor と生地色の混合比率
-static const float AMBIENT_SHEEN_POWER = 3.0f; // 環境光による輪郭光沢の鋭さ
-static const float AMBIENT_SHEEN_SCALE = 0.35f; // 環境光による起毛光沢の強度係数
 
 // 布の織り目ディテールを法線とアルベドに適用
 void ApplyFabricDetail(
@@ -56,22 +39,24 @@ void ApplyFabricDetail(
     float3 B = cross(normal, T);
 
     // 2. 距離に応じたフェードと織り目 UV を計算
-    float weaveFade = saturate(1.0f - lod / WEAVE_FADE_END_LOD);
+    float weaveFade = (g_Cloth.WeaveFadeEndLod > 0.0f)
+        ? saturate(1.0f - lod / g_Cloth.WeaveFadeEndLod)
+        : 0.0f;
     float2 weaveUV = uv * mat.fabricFreq * TWO_PI;
 
     // 3. 織り目の微分から法線を揺らす
-    float bumpStrength = WEAVE_BUMP_STRENGTH * weaveFade;
+    float bumpStrength = g_Cloth.WeaveBumpStrength * weaveFade;
     float du = cos(weaveUV.x) * sin(weaveUV.y) * bumpStrength;
     float dv = sin(weaveUV.x) * cos(weaveUV.y) * bumpStrength;
     normal = normalize(normal - T * du - B * dv);
 
     // 4. アルベドにもうっすら織り目を乗せる
     float weave = sin(weaveUV.x) * sin(weaveUV.y);
-    albedo *= 1.0f + weave * WEAVE_ALBEDO_AMP * weaveFade;
+    albedo *= 1.0f + weave * g_Cloth.WeaveAlbedoAmp * weaveFade;
 
     // 5. 厚塗りテクスチャの描き込み影を少し和らげてフラット寄りにする
-    float3 delightedAlbedo = pow(max(albedo, POW_MIN_EPSILON), DELIGHT_GAMMA);
-    albedo = lerp(albedo, delightedAlbedo, DELIGHT_BLEND);
+    float3 delightedAlbedo = pow(max(albedo, POW_MIN_EPSILON), g_Cloth.DelightGamma);
+    albedo = lerp(albedo, delightedAlbedo, g_Cloth.DelightBlend);
 }
 
 // Wrap Diffuse の寄与率 (0.0～1.0)
@@ -125,9 +110,9 @@ float3 EvaluateFabricSheen(
     if (mat.sheen <= 0.0f) { return 0.0f.xxx; }
 
     float NdotV = max(dot(normal, viewDir), 0.0f);
-    float lightFactor = lerp(SHEEN_DARK_BASE, 1.0f, wrappedNdotL);
-    float sheenFactor = pow(1.0f - NdotV, SHEEN_RIM_POWER) * mat.sheen * lightFactor;
-    float3 sheenTint = lerp(mat.sheenColor, albedo + SHEEN_ALBEDO_LIFT, SHEEN_TINT_BLEND);
+    float lightFactor = lerp(g_Cloth.SheenDarkBase, 1.0f, wrappedNdotL);
+    float sheenFactor = pow(1.0f - NdotV, g_Cloth.SheenRimPower) * mat.sheen * lightFactor;
+    float3 sheenTint = lerp(mat.sheenColor, albedo + g_Cloth.SheenAlbedoLift, g_Cloth.SheenTintBlend);
 
     return sheenTint * sheenFactor;
 }
@@ -139,9 +124,9 @@ float3 EvaluateAmbientSheen(float3 normal, float3 viewDir, MaterialParam mat)
 
     float NdotV = max(dot(normal, viewDir), 0.0f);
     return mat.sheenColor
-         * pow(1.0f - NdotV, AMBIENT_SHEEN_POWER)
+         * pow(1.0f - NdotV, g_Cloth.AmbientSheenPower)
          * mat.sheen
-         * AMBIENT_SHEEN_SCALE;
+         * g_Cloth.AmbientSheenScale;
 }
 
 #endif

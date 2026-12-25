@@ -11,14 +11,16 @@ Texture2D<float4>   g_VolFogSRV     : register(t2); // 低解像度ボリュー�
 Texture2D<float4>   g_BloomSRV      : register(t3); // 1/4 解像度ブルーム結果
 SamplerState        g_LinearClamp   : register(s0); // Linear / Clamp サンプラー
 
-// 距離差によるエッジ保持の鋭さ(小さいほど輪郭で厳しく切り離す)
-// ※ シーンの距離スケールに合わせて調整(現状のスケール感なら0.02～0.05付近から確認)
-static const float BILATERAL_DEPTH_SIGMA   = 0.03f; // 深度差のエッジ保持の鋭さ
-static const float BILATERAL_SPATIAL_SIGMA = 1.25f; // 空間ぼかしの広がり(大きいほど滑らか)
-static const float WEIGHT_EPSILON          = 1e-5f;
+cbuffer CompositeCB : register(b0)
+{
+    float g_BilateralDpthSigma; // 深度差のエッジ保持の鋭さ
+    float g_BilateralSpatialSigma; // 空間ぼかしの広がり(大きいほど滑らか)
+    float g_BloomIntensity; // ブルームの合成強度
+    float g_TonemapExposure; // 露出倍率(全体の明るさ微調整用)
+};
 
-static const float BLOOM_INTENSITY  = 1.0f; // ブルームの合成強度
-static const float TONEMAP_EXPOSURE = 1.0f; // 露出倍率(全体の明るさ微調整用)
+// 距離差によるエッジ保持の鋭さ(小さいほど輪郭で厳しく切り離す)
+static const float WEIGHT_EPSILON = 1e-5f;
 
 // ACES Filmic トーンマッピング近似(高輝度の芯を滑らかに白へ収束させる)
 float3 ACESFilmic(float3 x)
@@ -58,7 +60,9 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float2 fogPos = uv * float2(halfW, halfH) - 0.5f;
     int2 centerIdx = int2(floor(fogPos + 0.5f));
     const int2 maxHalfCoord = int2(halfW - 1, halfH - 1);
-    const float invTwoSigma2 = 0.5f / (BILATERAL_SPATIAL_SIGMA * BILATERAL_SPATIAL_SIGMA);
+    const float spatialSigma = max(g_BilateralSpatialSigma, 1e-3f);
+    const float depthSigma = max(g_BilateralDpthSigma, 1e-4f);
+    const float invTwoSigma2 = 0.5f / (spatialSigma * depthSigma);
     
     float3 accumFog = 0.0f.xxx;
     float totalWeight = 0.0f;
@@ -78,7 +82,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
             
             // 深度バイラテラル重み(輪郭のにじみを防止)
             float relDiff = abs(fullDist - sampleData.a) / max(fullDist, 1.0f);
-            float depthW = exp(-relDiff / BILATERAL_DEPTH_SIGMA);
+            float depthW = exp(-relDiff / depthSigma);
         
             float w = spatialW * depthW;
             accumFog += sampleData.rgb * w;
@@ -92,13 +96,13 @@ void main(uint3 dtid : SV_DispatchThreadID)
         : g_VolFogSRV.Load(int3(clamp(centerIdx, int2(0, 0), maxHalfCoord), 0)).rgb;
     
     // ── 2. ブルームのバイリニア拡大サンプリング ──────────────────────────
-    float3 bloom = g_BloomSRV.SampleLevel(g_LinearClamp, uv, 0).rgb * BLOOM_INTENSITY;
+    float3 bloom = g_BloomSRV.SampleLevel(g_LinearClamp, uv, 0).rgb * g_BloomIntensity;
     
     // ── 3. HDR 空間で加算し、トーンマッピングして最終出力へ書き込む ──────
     float3 hdrColor = g_HdrColorSRV.Load(int3(dtid.xy, 0)).rgb;
     hdrColor += finalFog + bloom;
     
-    float3 ldrLinear = ACESFilmic(hdrColor * TONEMAP_EXPOSURE);
+    float3 ldrLinear = ACESFilmic(hdrColor * g_TonemapExposure);
     float3 ldrSrgb = LinearToSRGB(ldrLinear);
     g_Output[dtid.xy] = float4(ldrSrgb, 1.0f);
 }

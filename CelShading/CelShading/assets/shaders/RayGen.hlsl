@@ -137,8 +137,6 @@ void RayGen_VolFog()
     g_VolFog[fogIndex] = float4(volLight, hitDist);
 }
 
-static const float SUBCAM_EXPOSERE = 1.0f; // 2カメ映像の露出調整用
-
 float3 ACESFilm_SubCam(float3 x)
 {
     const float a = 2.51f;
@@ -208,7 +206,7 @@ void RayGen_SubCamera()
         ray,
         payload);
     
-    float3 ldr = ACESFilm_SubCam(payload.Color.rgb * SUBCAM_EXPOSERE);
+    float3 ldr = ACESFilm_SubCam(payload.Color.rgb * g_Common.SubCamExposure);
     float3 srgb = LinearToSRGB_SubCam(ldr);
     g_Output[launchIndex] = float4(srgb, 1.0f);
 }

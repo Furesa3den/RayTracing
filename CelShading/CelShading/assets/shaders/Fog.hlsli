@@ -3,35 +3,8 @@
 
 #include "Common.hlsli"
 
-// ── フォグ共通設定 ─────────────────────────────────────────────────────────
-// 暗いライブステージなら暗めの青紫〜黒、屋外なら空に近い色が馴染む
-static const float3 FOG_COLOR       = float3(0.004f, 0.005f, 0.010f); // フォグの色
-static const float FOG_MAX_OPACITY  = 0.85f; // フォグの最大濃度(1.0未満にすると遠景がわずかに残る)
-
-// ── 距離フォグ（奥行き感：開始距離付き Exp2） ──────────────────────────────
-static const float FOG_START_DISTANCE   = 300.0f; // フォグが掛かり始める距離(キャラが手前でかすまないように確保)
-static const float FOG_DENSITY          = 0.0005f; // 距離フォグの濃さ(大きいほど手前から濃くなる)
-
-// ── 高さフォグ（床付近に溜まるステージスモーク表現） ───────────────────────
-static const float FOG_HEIGHT_BASE      = 0.0f; // 最もスモークが濃い基準高さ(床のY座標)
-static const float FOG_HEIGHT_FALLOFF   = 0.005f; // 高さに寄る減衰率(大きいほど床の低い位置だけに留まる)
-static const float FOG_HEIGHT_DENSITY   = 0.00f; // 高さフォグの濃さ(0.0fで無効化)
-
-// ── 背景（Miss シェーダー）用の地平線フォグ ────────────────────────────────
-static const float FOG_SKY_HEIGHT_MAX = 0.25f; // 背景の空にフォグが馴染む仰角の上限(0.0=水平線，1.0=真上)
-
 // ── ボリュームフォグ（スポットライトの光芒 / レイマーチング） ────────────
-static const uint VOLFOG_STEP_COUNT         = 8u; // 分割ステップ数(8:軽量，24:標準，24:高品質)
-static const float VOLFOG_START_DISTANCE    = 10.0f; // 光芒の計算を始める手前距離(カメラ直前のちらつき防止)
-static const float VOLFOG_MAX_DISTANCE      = 1500.0f; // 光芒を計算する最大距離(ステージの奥行きに合わせる)
-static const float VOLFOG_DENSITY           = 0.0010f; // 空間中の霧密度(FOG_DENSITYと同じスケール感)
-static const float VOLFOG_EXTINCTION_SCALE  = 0.500f; // 距離による自己減衰の強さ
-static const float VOLFOG_SCATTER_STRENGTH  = 7.5f; // スポットライトの光芒の明るさ倍率
-static const float VOLFOG_ANISOTROPY        = 0.300f; // 前方散乱の強さ g (-1～1 / 高いほど逆光で強く光る)
-static const float VOLFOG_ISO_BLEND         = 0.750f; // 等方性散乱の混合率(0.0:逆光重視 ～ 1.0:全方向均一)
 static const float VOLFOG_ISO_PHASE         = 1.0f / (4.0f * PI); // 等方性位相定数(事前計算)
-static const float VOLFOG_HEIGHT_FALLOFF    = 0.003f; // 高さによる減衰率(0.0fで高さ均一、既存FOG_HEIGHT_BASEを基準)
-static const float VOLFOG_MIN_STEP_LENGTH   = 80.0f; // 1ステップあたりの最小刻み幅(短い区間の過剰分割を防ぐ)
 static const float VOLFOG_MIN_CONTRIB       = 0.010f; // これ未満の減衰率ではシャドウレイを省略
 static const float VOLFOG_MIN_RADIANCE      = 0.0005f; // これ未満の推定寄与ではシャドウレイを省略
 static const float VOLFOG_MIN_TRANSMITTANCE = 0.01f; // これ未満まで減衰したらマーチングを打ち切る
@@ -43,8 +16,8 @@ static const float2 VOLFOG_IGN_COEFF    = float2(0.06711056f, 0.00583715f);
 // 距離フォグの適用率(0.0～1.0)を計算
 float ComputeDistanceFogFactor(float rayDistance)
 {
-    float fogDist = max(rayDistance - FOG_START_DISTANCE, 0.0f);
-    float d = fogDist * FOG_DENSITY;
+    float fogDist = max(rayDistance - g_SkyFog.FogStartDistance, 0.0f);
+    float d = fogDist * g_SkyFog.FogDensity;
     
     return 1.0f - exp(-(d * d));
 }
@@ -52,13 +25,13 @@ float ComputeDistanceFogFactor(float rayDistance)
 // 高さフォグの適用率(0.0～1.0)を計算(床付近ほど濃く、距離が伸びるほど厚くなる)
 float ComputeHeightFogFactor(float rayDistance, float3 worldPos)
 {
-    if (FOG_HEIGHT_DENSITY <= 0.0f) { return 0.0f; }
+    if (g_SkyFog.FogHeightDensity <= 0.0f) { return 0.0f; }
     
-    float heightAboveBase = max(worldPos.y - FOG_HEIGHT_BASE, 0.0f);
-    float heightAtten = exp(-heightAboveBase * FOG_HEIGHT_FALLOFF);
-    float fogDist = max(rayDistance - FOG_START_DISTANCE, 0.0f);
+    float heightAboveBase = max(worldPos.y - g_SkyFog.FogHeightBase, 0.0f);
+    float heightAtten = exp(-heightAboveBase * g_SkyFog.FogHeightFalloff);
+    float fogDist = max(rayDistance - g_SkyFog.FogStartDistance, 0.0f);
     
-    return 1.0f - exp(-fogDist * FOG_HEIGHT_DENSITY * heightAtten);
+    return 1.0f - exp(-fogDist * g_SkyFog.FogHeightDensity * heightAtten);
 }
 
 // ヒット地点のフォグ適用率(0.0～FOG_MAX_OPACITY)を計算
@@ -69,24 +42,24 @@ float ComputeFogFactor(float rayDistance, float3 worldPos)
     
     // 2つのフォグを自然に合算(1-(1-a)(1-b))し、最大濃度でクランプ
     float fogFactor = 1.0f - (1.0f - distFog) * (1.0f - heightFog);
-    return min(saturate(fogFactor), FOG_MAX_OPACITY);
+    return min(saturate(fogFactor), g_SkyFog.FogMaxOpacity);
 }
 
 // ヒット地点の色に距離フォグ+高さフォグを適用する
 float3 ApplyFog(float3 color, float rayDistance, float3 worldPos)
 {
     float fogFactor = ComputeFogFactor(rayDistance, worldPos);
-    return lerp(color, FOG_COLOR, fogFactor);
+    return lerp(color, g_SkyFog.FogColor, fogFactor);
 }
 
 // 背景(Missシェーダー)の地平線付近をフォグ色に馴染ませる
 float3 ApplySkyFog(float3 skyColor, float3 rayDirection)
 {
     // レイが下向き～水平線付近ほどフォグ色を強く混ぜる
-    float horizonFactor = 1.0f - smoothstep(0.0f, FOG_SKY_HEIGHT_MAX, max(rayDirection.y, 0.0f));
-    float fogFactor = min(horizonFactor, FOG_MAX_OPACITY);
+    float horizonFactor = 1.0f - smoothstep(0.0f, max(g_SkyFog.FogSkyHeightMax, EPSILON), max(rayDirection.y, 0.0f));
+    float fogFactor = min(horizonFactor, g_SkyFog.FogMaxOpacity);
 
-    return lerp(skyColor, FOG_COLOR, fogFactor);
+    return lerp(skyColor, g_SkyFog.FogColor, fogFactor);
 }
 
 // ピクセル座標から[0, 1]の疑似乱数を生成
@@ -112,7 +85,7 @@ float ComputeVolFogPhase(float cosTheta, float g)
 {
     float hgPhase = ComputeHenyeyGreenstein(cosTheta, g);
 
-    return lerp(hgPhase, VOLFOG_ISO_PHASE, VOLFOG_ISO_BLEND);
+    return lerp(hgPhase, VOLFOG_ISO_PHASE, g_SkyFog.VolFogIsoBlend);
 }
 
 
@@ -120,10 +93,10 @@ float ComputeVolFogPhase(float cosTheta, float g)
 // 既存のFOG_HEIGHT_BASEを床の基準として共有
 float EvaluateVolFogDensity(float3 worldPos)
 {
-    if (VOLFOG_HEIGHT_FALLOFF <= 0.0f) { return VOLFOG_DENSITY; }
-    float heightAboveBase = max(worldPos.y - FOG_HEIGHT_BASE, 0.0f);
+    if (g_SkyFog.VolFogHeightFalloff <= 0.0f) { return g_SkyFog.VolFogDensity; }
+    float heightAboveBase = max(worldPos.y - g_SkyFog.FogHeightBase, 0.0f);
     
-    return VOLFOG_DENSITY * exp(-heightAboveBase * VOLFOG_HEIGHT_FALLOFF);
+    return g_SkyFog.VolFogDensity * exp(-heightAboveBase * g_SkyFog.VolFogHeightFalloff);
 }
 
 // 空間中の点からライトまでの遮蔽判定
@@ -256,7 +229,7 @@ float3 EvaluateSingleSpotVolFog(
     }
     
     // マーチ区間を[VOLFOG_START_DISTANCE, marchEnd]内にクリップ
-    float tStart = max(VOLFOG_START_DISTANCE, tNear);
+    float tStart = max(g_SkyFog.VolFogStartDistance, tNear);
     float tEnd = min(marchEnd, tFar);
     if (tEnd <= tStart) return 0.0f.xxx;
     
@@ -271,25 +244,27 @@ float3 EvaluateSingleSpotVolFog(
     
     // 交差区間の長さに応じてステップ数を動的に決定
     float marchLen = tEnd - tStart;
-    uint stepCount = clamp((uint) ceil(marchLen / VOLFOG_MIN_STEP_LENGTH), 1u, VOLFOG_STEP_COUNT);    
+    float minStepLength = max(g_SkyFog.VolFogMinStepLength, 1.0f);
+    uint step = max(g_SkyFog.VolFogStepCount, 1u);
+    uint stepCount = clamp((uint) ceil(marchLen / minStepLength), 1u, step);
     float stepSize = marchLen / (float) stepCount;
     
     float rangeSq = light.Range * light.Range;
     float invRange = 1.0f / max(light.Range, EPSILON);
     
     // 高さ減衰が無効なら1ステップあたりの散乱・透過率をループ外で1回だけ計算
-    const bool useConstDensity = (VOLFOG_HEIGHT_FALLOFF <= 0.0f);
-    const float constScatter = 1.0f - exp(-VOLFOG_DENSITY * stepSize);
-    const float constStepTrans = exp(-VOLFOG_DENSITY * VOLFOG_EXTINCTION_SCALE * stepSize);
+    const bool useConstDensity = (g_SkyFog.VolFogHeightFalloff <= 0.0f);
+    const float constScatter = 1.0f - exp(-g_SkyFog.VolFogDensity * stepSize);
+    const float constStepTrans = exp(-g_SkyFog.VolFogDensity * g_SkyFog.VolFogExtinctionScale * stepSize);
     
     // カメラから交差開始点までの自己減衰を初期透過率として反映
-    float preDist = tStart - VOLFOG_START_DISTANCE;
-    float transmittance = exp(-VOLFOG_DENSITY * VOLFOG_EXTINCTION_SCALE * preDist);
+    float preDist = tStart - g_SkyFog.VolFogStartDistance;
+    float transmittance = exp(-g_SkyFog.VolFogDensity * g_SkyFog.VolFogExtinctionScale * preDist);
     if (transmittance < VOLFOG_MIN_TRANSMITTANCE) return 0.0f.xxx;
     
     
     // 1ステップごとに蒸散するライト固有の定数係数
-    float3 baseLightColor = light.Color * (light.Intensity * VOLFOG_SCATTER_STRENGTH);
+    float3 baseLightColor = light.Color * (light.Intensity * g_SkyFog.VolFogScatterStrength);
     float baseLightPeak = max(baseLightColor.r, max(baseLightColor.g, baseLightColor.b));
     if (baseLightPeak <= EPSILON) return 0.0f.xxx;
     
@@ -309,7 +284,7 @@ float3 EvaluateSingleSpotVolFog(
             float density = EvaluateVolFogDensity(samplePos);
             if (density <= EPSILON) { continue; }
             scatterAmount = 1.0f - exp(-density * stepSize);
-            stepTransmittance = exp(-density * VOLFOG_EXTINCTION_SCALE * stepSize);
+            stepTransmittance = exp(-density * g_SkyFog.VolFogExtinctionScale * stepSize);
         }
         
         float3 toLight = light.Position - samplePos;
@@ -332,7 +307,7 @@ float3 EvaluateSingleSpotVolFog(
                 {
                     // シャドウレイ発射前に寄与量を見積もり、視認限界未満なら省略
                     float cosTheta = clamp(dot(rayDir, L), -1.0f, 1.0f);
-                    float phase = ComputeVolFogPhase(cosTheta, VOLFOG_ANISOTROPY);
+                    float phase = ComputeVolFogPhase(cosTheta, g_SkyFog.VolFogAnisotropy);
                     float contribScale = transmittance * atten * phase * scatterAmount;
                     
                     if(contribScale * baseLightPeak >= VOLFOG_MIN_RADIANCE
@@ -356,8 +331,8 @@ float3 EvaluateVolumetricLight(
     float3 rayOrigin, float3 rayDir, float rayDistance, uint2 pixelPos,
     RaytracingAccelerationStructure scene)
 {
-    float marchEnd = min(rayDistance, VOLFOG_MAX_DISTANCE);
-    if (marchEnd <= VOLFOG_START_DISTANCE) { return 0.0f.xxx; }
+    float marchEnd = min(rayDistance, g_SkyFog.VolFogMaxDistance);
+    if (marchEnd <= g_SkyFog.VolFogStartDistance) { return 0.0f.xxx; }
 
     float jitter = ComputeVolFogJitter(pixelPos);
     float3 totalLight = 0.0f.xxx;

@@ -72,6 +72,8 @@ RayTracingScene::~RayTracingScene()
 		m_rayTracingCB[i] = nullptr;
 		delete m_subRayTracingCB[i];
 		m_subRayTracingCB[i] = nullptr;
+		delete m_shaderTuningCB[i];
+		m_shaderTuningCB[i] = nullptr;
 	}
 
 	delete m_camera;
@@ -154,6 +156,13 @@ bool RayTracingScene::Init()
 			DebugLog("2カメ用定数バッファの生成に失敗\n");
 			return false;
 		}
+
+		m_shaderTuningCB[i] = new ConstantBuffer(sizeof(ShaderTuningCB));
+		if (!m_shaderTuningCB[i]->IsValid()) {
+			DebugLog("シェーダーチューニング用定数バッファの生成に失敗\n");
+			return false;
+		}
+		*m_shaderTuningCB[i]->GetPtr<ShaderTuningCB>() = m_shaderTuning;
 	}
 
 	// ── ルートシグネチャ / レイトレーシングパイプライン ────────────────────────────────────────────────────
@@ -301,6 +310,8 @@ bool RayTracingScene::Init()
 			.modelCount = kModelCount,
 			.animModel = m_models[0],
 			.spotCtrl = &m_spotLightCtrl,
+			.shaderTuning = &m_shaderTuning,
+			.postProcess = &m_postProcessTuning,
 			.reflBlur = &m_reflBlurParams,
 			.passScales = &m_passScales,
 		};
@@ -402,13 +413,14 @@ void RayTracingScene::Update()
 	}
 
 	SyncMaterialBuffer(currentIndex);
+	*m_shaderTuningCB[currentIndex]->GetPtr<ShaderTuningCB>() = m_shaderTuning;
 
 	auto cb = m_rayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
 	cb->ViewInv = XMMatrixInverse(nullptr, m_camera->View());
 	cb->ProjInv = XMMatrixInverse(nullptr, m_camera->ProjectView());
 	cb->DirLight = m_dirLightCB;
 	m_spotLightCtrl.CopyTo(cb->SpotLight, kSpotLightCount);
-	cb->AmbientColor = { 0.012f, 0.012f, 0.015f };
+	cb->AmbientColor = m_postProcessTuning.ambientColor;
 	cb->Time = m_elapsedTime;
 
 	if(m_subCamera && m_subRayTracingCB[currentIndex]){
@@ -892,8 +904,9 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_SUBCAM_UAV));
 		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV));
 		cmd->SetComputeRootConstantBufferView(2, m_subRayTracingCB[currentIndex]->GetAddress());
-		cmd->SetComputeRootShaderResourceView(3, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
-		cmd->SetComputeRootUnorderedAccessView(4, m_rayCountBuffer[RAY_CAM_SUB]->GetGPUVirtualAddress());
+		cmd->SetComputeRootConstantBufferView(3, m_shaderTuningCB[currentIndex]->GetAddress());
+		cmd->SetComputeRootShaderResourceView(4, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
+		cmd->SetComputeRootUnorderedAccessView(5, m_rayCountBuffer[RAY_CAM_SUB]->GetGPUVirtualAddress());
 
 		D3D12_DISPATCH_RAYS_DESC subCamDesc =
 			m_pipeline.MakeDispatchRaysDesc(kSubCamWidth, kSubCamHeight, 2);
@@ -935,8 +948,9 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_HDR_UAV));  // u0..u2
 	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV)); // t0..t1
 	cmd->SetComputeRootConstantBufferView(2, m_rayTracingCB[currentIndex]->GetAddress());
-	cmd->SetComputeRootShaderResourceView(3, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
-	cmd->SetComputeRootUnorderedAccessView(4, m_rayCountBuffer[RAY_CAM_MAIN]->GetGPUVirtualAddress());
+	cmd->SetComputeRootConstantBufferView(3, m_shaderTuningCB[currentIndex]->GetAddress());
+	cmd->SetComputeRootShaderResourceView(4, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
+	cmd->SetComputeRootUnorderedAccessView(5, m_rayCountBuffer[RAY_CAM_MAIN]->GetGPUVirtualAddress());
 
 	D3D12_DISPATCH_RAYS_DESC primaryDesc =
 		m_pipeline.MakeDispatchRaysDesc(WINDOW_WIDTH, WINDOW_HEIGHT, 0);
@@ -1011,16 +1025,18 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 		const float effectiveBlurScale = m_reflBlurParams.enabled
 			? m_reflBlurParams.blurScale
 			: 0.0f;
-		const float reflBlurParams[4] = {
+		const float reflBlurParams[6] = {
 			effectiveBlurScale,
 			m_reflBlurParams.maxRadiusPx,
 			m_reflBlurParams.normalThreshold,
 			m_reflBlurParams.depthThreshold,
+			m_reflBlurParams.roughnessScale,
+			m_reflBlurParams.roughnessSigma,
 		};
 
 		cmd->SetComputeRootSignature(m_pipeline.GetReflBlurRootSignature());
 		cmd->SetComputeRootDescriptorTable(2, getGpuHandle(SLOT_REFL_GUIDE_SRV));
-		cmd->SetComputeRoot32BitConstants(3, 4, reflBlurParams, 0);
+		cmd->SetComputeRoot32BitConstants(3, 6, reflBlurParams, 0);
 
 		// 2.5a. 水平ブラー(m_reflBufferA→m_reflBufferB)
 		const UINT reflGroupX = (m_reflWidth + 7) / 8;
@@ -1074,7 +1090,10 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 
 	// 3a．高輝度抽出 + 1/4縮小(m_hdrBuffer → m_bloomBufferA)
 	{
-		const float extractParams[4] = { 1.0f, 0.5f, 0.0f, 0.0f }; // Threshold, Knee
+		const float extractParams[4] = {
+			m_postProcessTuning.bloomThreshold,
+			m_postProcessTuning.bloomKnee,
+			0.0f,0.0f };
 		cmd->SetPipelineState(m_pipeline.GetBloomExtractPSO());
 		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_BLOOM_A_UAV));
 		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_HDR_SRV));
@@ -1094,7 +1113,11 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 
 	// 3b．水平ガウシアンブラー(m_bloomBufferA → m_bloomBufferB)
 	{
-		const float blurHParams[4] = { 1.0f,0.0f, 1.5f, 0.0f }; // dirX, dirY, spread
+		const float blurHParams[4] = { 
+			1.0f, // dirX
+			0.0f, // dirY
+			m_postProcessTuning.bloomSpread,
+			0.0f };
 		cmd->SetPipelineState(m_pipeline.GetBloomBlurPSO());
 		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_BLOOM_B_UAV));
 		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_BLOOM_A_SRV));
@@ -1119,7 +1142,11 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 
 	// 3c．垂直ガウシアンブラー(m_bloomBufferB → m_bloomBufferA)
 	{
-		const float blurVParams[4] = { 0.0f, 1.0f, 1.5f, 0.0f }; // dirX, dirY, spread
+		const float blurVParams[4] = {
+			0.0f, // dirX
+			1.0f, // dirY
+			m_postProcessTuning.bloomSpread,
+			0.0f };
 		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_BLOOM_A_UAV));
 		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_BLOOM_B_SRV));
 		cmd->SetComputeRoot32BitConstants(2, 4, blurVParams, 0);
@@ -1145,6 +1172,14 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 
 	cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_OUTPUT_UAV)); // u0 (LDR)
 	cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_HDR_SRV)); // t0..t3
+
+	const float compositeParams[4] = {
+		m_postProcessTuning.bilateralDepthSigma,
+		m_postProcessTuning.bilateralSpatialSigma,
+		m_postProcessTuning.bloomIntensity,
+		m_postProcessTuning.tonemapExposure,
+	};
+	cmd->SetComputeRoot32BitConstants(2, 4, compositeParams, 0);
 
 	const UINT groupX = (WINDOW_WIDTH + 7) / 8;
 	const UINT groupY = (WINDOW_HEIGHT + 7) / 8;
@@ -1266,7 +1301,7 @@ bool RayTracingScene::ApplyPassScalesIfNeeded(){
 
 	UINT newVolW = m_volFogWidth, newVolH = m_volFogHeight;
 	UINT newReflW = m_reflWidth, newReflH = m_reflHeight;
-	UINT newBloomW = m_reflWidth, newBloomH = m_bloomHeight;
+	UINT newBloomW = m_bloomWidth, newBloomH = m_bloomHeight;
 
 	ComPtr<ID3D12Resource> newVolFog;
 	ComPtr<ID3D12Resource> newReflA, newReflB;

@@ -25,8 +25,6 @@
 static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3頂点×uint32)
 static const uint MAX_REFLECTION_DEPTH = 1u; // 鏡面反射のレイの最大回帰回数
 static const float REFLECT_NORMAL_BIAS = 0.01f; // 反射レイの自己交差を防ぐ法線オフセット
-static const float REFLECT_ROUGHNESS_MAX = 0.65f; // これより粗い面は鏡面反射レイを撃たない
-static const float REFLECT_EFFECTIVE_MIN = 0.010f; // フレネル込みの実強度がこの値未満なら撃たない
 
 // ── 診断用 (DEBUG_VIEW) 定数 ───────────────────────────────────────────────
 static const float GOLDEN_RATIO_CONJUGATE = 0.61803398875f; // 色相を均等にずらす黄金比の共役
@@ -294,7 +292,7 @@ float3 EvaluateBaseLighting(SurfaceInfo surface, bool useAmbientSheen)
 void EvaluateReflection(SurfaceInfo surface, inout RayPayload payload)
 {
     if (payload.Depth >= MAX_REFLECTION_DEPTH 
-        || surface.Material.roughness >= REFLECT_ROUGHNESS_MAX)
+        || surface.Material.roughness >= g_Common.ReflectRoughnessMax)
     {
         return;
     }
@@ -303,15 +301,15 @@ void EvaluateReflection(SurfaceInfo surface, inout RayPayload payload)
     float reflectStrength = smoothness * smoothness * surface.Material.specularScale;
     
     // フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
-    float3 F0 = lerp(DIELECTRIC_F0, surface.Albedo, surface.Material.metallic);
+    float3 F0 = lerp(g_Common.DielectricF0.xxx, surface.Albedo, surface.Material.metallic);
     float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
-    float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, FRESNEL_POWER);
+    float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, g_Common.FresnelPower);
     
     float3 reflWeight = fresnel * reflectStrength;
     float maxReflWeight = max(reflWeight.r, max(reflWeight.g, reflWeight.b));
     
     // 実強度によるアーリーリターン
-    if (maxReflWeight <= REFLECT_EFFECTIVE_MIN) return;
+    if (maxReflWeight <= g_Common.ReflectEffectiveMin) return;
     
     // 反射面であることをフル解像度へ記録(低解像度時の非代表ピクセルでも記録する)
     payload.SurfaceNormal = surface.Normal;
@@ -466,10 +464,10 @@ void ClosestHit_Eye(inout RayPayload payload,
     if (g_DirLight.Intensity > 0.0f)
     {
         float dirLuma = dot(g_DirLight.Color, float3(0.2126f, 0.7152f, 0.0722f));
-        float3 dirColor = lerp(dirLuma.xxx, g_DirLight.Color, EYE_LIGHT_COLOR_BLEND);
-        float dirWrap = ComputeWrapDiffuse(dot(surface.Normal, -g_DirLight.Direction), EYE_DIFFUSE_WRAP);
+        float3 dirColor = lerp(dirLuma.xxx, g_DirLight.Color, g_Eye.LightColorBlend);
+        float dirWrap = ComputeWrapDiffuse(dot(surface.Normal, -g_DirLight.Direction), g_Eye.DiffuseWrap);
         finalColor += surface.Albedo * dirColor * lidTint
-                   * (g_DirLight.Intensity * dirWrap * EYE_LIGHT_SCALE);
+                   * (g_DirLight.Intensity * dirWrap * g_Eye.LightScale);
     }
     
     [unroll]

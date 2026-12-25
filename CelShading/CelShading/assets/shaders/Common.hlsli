@@ -25,8 +25,6 @@ static const uint MISS_INDEX_PRIMARY  = 0u; // 通常レイ用Missシェーダ�
 static const uint MISS_INDEX_SHADOW   = 1u; // シャドウレイ用Missシェーダー番号
 
 // PBR / ライティング共通定数
-static const float3 DIELECTRIC_F0  = 0.04f.xxx; // 非金属の正面フレネル反射率
-static const float FRESNEL_POWER   = 5.0f; // Schlickフレネル近似の指数
 static const uint SPOT_LIGHT_COUNT = 5u; // シーン内のスポットライト数
 
 // ── レイ本数計測用カウンタ（Root UAV: u3） ────────────────────────────────
@@ -133,5 +131,7 @@ struct ShadowPayload
 {
     bool isShadowed;
 };
+
+#include "ShaderTuning.hlsli"
 
 #endif

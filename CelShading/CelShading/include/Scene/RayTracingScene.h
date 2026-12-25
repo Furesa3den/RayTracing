@@ -6,6 +6,7 @@
 #include "Graphics/ConstantBuffer.h"
 #include "Graphics/DescriptorHeap.h"
 #include "Graphics/RayTracingPipeline.h"
+#include "Graphics/ShaderTuning.h"
 #include "Core/ComPtr.h"
 #include <d3d12.h>
 #include <vector>
@@ -62,8 +63,8 @@ private:
 	float m_distance = 0.0f;
 
 	// ── 2カメ（ステージモニター中継用） ──────────────────────────────────────
-	static constexpr UINT kSubCamWidth = 1023;
-	static constexpr UINT kSubCamHeight = 723;
+	static constexpr UINT kSubCamWidth = 819;
+	static constexpr UINT kSubCamHeight = 579;
 	static constexpr UINT kSubCamMonitorMeshIndex = 2;
 	ConstantBuffer* m_subRayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
 	Objects::Camera* m_subCamera = nullptr;
@@ -169,6 +170,11 @@ private:
 	void RegisterTexUAV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt);
 	void RegisterTexSRV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt);
 	bool ApplyPassScalesIfNeeded();
+
+	// ── シェーダー / ポストプロセス動的チューニング ────────────────────
+	ConstantBuffer* m_shaderTuningCB[Engine::FRAME_BUFFER_COUNT] = {};
+	ShaderTuningCB m_shaderTuning = {};
+	PostProcessTuning m_postProcessTuning = {};
 
 	// ── マテリアルバッファ（グローバル StructuredBuffer 用） ────────────────
 	ComPtr<ID3D12Resource> m_materialBuffer[Engine::FRAME_BUFFER_COUNT];

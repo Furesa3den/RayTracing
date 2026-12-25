@@ -59,10 +59,11 @@ bool RayTracingPipeline::CreateRootSignature()
 	//   0: DescriptorTable → UAV (u0..u4) 出力 / ヒット距離 / 低解像度フォグ
 	//   1: DescriptorTable → SRV (t0..t1) TLAS / ヒット距離SRV
 	//   2: Root CBV (b0)					カメラ / ライト定数
-	//   3: Root SRV (t2)                   マテリアル配列(StructuredBuffer)
-	//   4: Root UAV (u5)                   レイ本数カウンタ
+	//   3: ShaderTuningCB (b1)             シェーダー変数
+	//   4: Root SRV (t2)                   マテリアル配列(StructuredBuffer)
+	//   5: Root UAV (u5)                   レイ本数カウンタ
 	{
-		CD3DX12_ROOT_PARAMETER params[5] = {};
+		CD3DX12_ROOT_PARAMETER params[6] = {};
 
 		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 5, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
@@ -71,10 +72,9 @@ bool RayTracingPipeline::CreateRootSignature()
 		params[1].InitAsDescriptorTable(1, &srvRange);
 
 		params[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_ALL);
-
-		params[3].InitAsShaderResourceView(2, 0);
-
-		params[4].InitAsUnorderedAccessView(5, 0);
+		params[3].InitAsConstantBufferView(1, 0, D3D12_SHADER_VISIBILITY_ALL);
+		params[4].InitAsShaderResourceView(2, 0);
+		params[5].InitAsUnorderedAccessView(5, 0);
 
 		D3D12_ROOT_SIGNATURE_DESC desc = {};
 		desc.NumParameters = _countof(params);
@@ -376,15 +376,18 @@ bool RayTracingPipeline::CreateCompositePipeline(){
 	// ── ルートシグネチャ ───────────────────────────────────────────────────
 	//   0: DescriptorTable → UAV (u0)    g_Output (LDR)
 	//   1: DescriptorTable → SRV (t0..t3) HdrColor, HitDist, HalfVolFog, Bloom
+	//   2: Contents        → CompositeCB (b0)
 	//   StaticSampler (s0) → Linear / Clamp
 	{
-		CD3DX12_ROOT_PARAMETER params[2] = {};
+		CD3DX12_ROOT_PARAMETER params[3] = {};
 
 		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
 
 		CD3DX12_DESCRIPTOR_RANGE srvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 0);
 		params[1].InitAsDescriptorTable(1, &srvRange);
+
+		params[2].InitAsConstants(4, 0, 0);
 
 		D3D12_STATIC_SAMPLER_DESC samplerDesc = {};
 		samplerDesc.Filter           = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
@@ -534,7 +537,7 @@ bool RayTracingPipeline::CreateReflectionBlurPipeline(){
 		CD3DX12_DESCRIPTOR_RANGE guideSrfRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 1);
 		params[2].InitAsDescriptorTable(1, &guideSrfRange);
 
-		params[3].InitAsConstants(4, 0, 0);
+		params[3].InitAsConstants(6, 0, 0);
 
 		D3D12_ROOT_SIGNATURE_DESC desc = {};
 		desc.NumParameters = _countof(params);

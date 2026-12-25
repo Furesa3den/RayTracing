@@ -1,4 +1,5 @@
 #include "Core/Tools/SceneControlGUI.h"
+#include "Graphics/ShaderTuning.h"
 #include "Objects/Models/ModelBase.h"
 #include "Objects/Models/VRMModel.h"
 #include "Objects/Lights/SpotLightController.h"
@@ -105,6 +106,16 @@ namespace Tools{
 			if(ctx.passScales){
 				ImGui::Separator();
 				DrawPassScaleSection(*ctx.passScales);
+			}
+
+			if(ctx.shaderTuning){
+				ImGui::Separator();
+				DrawShaderTuningSection(*ctx.shaderTuning);
+			}
+
+			if(ctx.shaderTuning && ctx.postProcess){
+				ImGui::Separator();
+				DrawEnvPostSection(*ctx.shaderTuning, *ctx.postProcess);
 			}
 		}
 		ImGui::End();
@@ -261,7 +272,7 @@ namespace Tools{
 			ShaderBit(ShaderType::Cloth);
 
 		if (mask == ShaderBit(ShaderType::Eye)) {
-			ImGui::TextDisabled("uses dedicated eye lighting constants.");
+			ImGui::TextDisabled("Edit in 'Shader Tuning > Eye'.");
 			ImGui::TreePop();
 			return;
 		}
@@ -413,6 +424,328 @@ namespace Tools{
 		}
 	}
 
+	void SceneControlGUI::DrawShaderTuningSection(ShaderTuningCB& tuning){
+		if (!ImGui::CollapsingHeader("Shader Tuning")) return;
+
+		if(ImGui::SmallButton("Reset All Shaders")){
+			const SkyFogTuning keepSkyFog = tuning.SkyFog;
+			tuning = ShaderTuningCB{};
+			tuning.SkyFog = keepSkyFog;
+		}
+
+		ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 14.0f);
+		DrawCommonLightingTuning(tuning);
+		DrawSkinTuning(tuning);
+		DrawHairTuning(tuning);
+		DrawEyeTuning(tuning);
+		DrawClothTuning(tuning);
+		DrawMonitorTuning(tuning);
+		ImGui::PopStyleVar();
+	}
+
+	void SceneControlGUI::DrawCommonLightingTuning(ShaderTuningCB& tuning) {
+		if (!ImGui::TreeNode("Default / Common Lighting")) return;
+
+		auto& t = tuning.Common;
+		if (ImGui::SmallButton("Reset##Common")) t = CommonLightingTuning{};
+
+		ImGui::PushItemWidth(-140.0f);
+		ImGui::SliderFloat("Shininess Min", &t.specShininessMin, 1.0f, 64.0f, "%.1f");
+		ImGui::SliderFloat("Shininess Max", &t.specShininessMax, 8.0f, 512.0f, "%.1f");
+		if (t.specShininessMax < t.specShininessMin) t.specShininessMax = t.specShininessMin;
+		ImGui::SliderFloat("Dielectric F0", &t.dielectricF0, 0.0f, 0.25f, "%.3f");
+		ImGui::SliderFloat("Fresnel Power", &t.fresnelPower, 1.0f, 10.0f, "%.2f");
+
+		ImGui::Separator();
+		ImGui::SliderFloat("Refl Rough Max", &t.reflectRoughnessMax, 0.0f, 1.0f, "%.3f");
+		ImGui::SliderFloat("Refl Eff Min", &t.reflectEffectiveMin, 0.0f, 0.1f, "%.4f");
+		ImGui::SliderFloat("Shadow Bias", &t.shadowNormalBias, 0.001f, 0.5f, "%.3f");
+		ImGui::SliderFloat("SubCam Exposure", &t.subCamExposure, 0.1f, 4.0f, "%.2f");
+		ImGui::PopItemWidth();
+
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawSkinTuning(ShaderTuningCB& tuning) {
+		if (!ImGui::TreeNode("Skin")) return;
+
+		auto& t = tuning.Skin;
+		if (ImGui::SmallButton("Reset##Skin")) t = SkinTuning{};
+
+		ImGui::PushItemWidth(-140.0f);
+		ImGui::ColorEdit3("Shadow Ting", &t.shadowTint.x, ImGuiColorEditFlags_Float);
+		ImGui::ColorEdit3("SSS Color", &t.sssColor.x, ImGuiColorEditFlags_Float);
+		ImGui::SliderFloat("SSS Strength", &t.sssStrength, 0.0f, 2.0f, "%.2f");
+		ImGui::SliderFloat("SSS Shadow Keep", &t.sssShadowKeep, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Light Color Blend", &t.lightColorBlend, 0.0f, 1.0f, "%.2f");
+		ImGui::PopItemWidth();
+
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawHairTuning(ShaderTuningCB& tuning) {
+		if (!ImGui::TreeNode("Hair")) return;
+
+		auto& t = tuning.Hair;
+		if (ImGui::SmallButton("Reset##Hair")) t = HairTuning{};
+
+		bool worldDown = (t.useWorldDown != 0u);
+		if (ImGui::Checkbox("Use World Down", &worldDown)) t.useWorldDown = worldDown ? 1u : 0u;
+		ImGui::SameLine();
+		bool alongV = (t.strandAlongV != 0u);
+		if (ImGui::Checkbox("Strand Along V", &alongV)) t.strandAlongV = alongV ? 1u : 0u;
+
+		ImGui::PushItemWidth(-140.0f);
+		ImGui::SliderFloat("Spec Diff Suppress", &t.specDiffuseSuppress, 0.0f, 1.0f, "%.2f");
+
+		if(ImGui::TreeNode("Strand Detail")){
+			ImGui::SliderFloat("Detail Fade LOD", &t.detailFadeLod, 0.0f, 10.0f, "%.2f");
+			ImGui::SliderFloat("Strand Freq", &t.strandFreq, 1.0f, 200.0f, "%.1f");
+			ImGui::SliderFloat("Strand Fine Freq", &t.strandFineFreq, 10.0f, 500.0f, "%.1f");
+			ImGui::SliderFloat("Strand Bump", &t.strandBump, 0.0f, 0.5f, "%.3f");
+			ImGui::SliderFloat("Strand Albedo Amp", &t.strandAlbedoAmp, 0.0f, 0.25f, "%.2f");
+			ImGui::SliderFloat("Crown Fade Start", &t.crownFadeStart, 0.0f, 0.99f, "%.2f");
+			ImGui::SliderFloat("Crown Fade End", &t.crownFadeEnd, 0.01f, 1.0f, "%.2f");
+			if (t.crownFadeEnd < t.crownFadeStart + 0.01f) t.crownFadeEnd = t.crownFadeStart + 0.01f;
+			ImGui::TreePop();
+		}
+
+		if(ImGui::TreeNode("Primary Specular (1st)")){
+			ImGui::ColorEdit3("Spec1 Color", &t.spec1Color.x, ImGuiColorEditFlags_Float);
+			ImGui::SliderFloat("Spec1 Shift", &t.spec1Shift, -1.0f, 1.0f, "%.3f");
+			ImGui::SliderFloat("Spec1 Exponent", &t.spec1Exponent, 1.0f, 300.0f, "%.1f");
+			ImGui::SliderFloat("Spec1 Scale", &t.spec1Scale, 0.0f, 1.5f, "%.2f");
+			ImGui::SliderFloat("Spec1 White Blend", &t.spec1WhiteBlend, 0.0f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Spec1 Cel Blend", &t.spec1CelBlend, 0.0f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Spec1 Cel Min", &t.spec1CelMin, 0.0f, 0.99f, "%.2f");
+			ImGui::SliderFloat("Spec1 Cel Max", &t.spec1CelMax, 0.01f, 1.0f, "%.2f");
+			if (t.spec1CelMax < t.spec1CelMin + 0.1f)t.spec1CelMax = t.spec1CelMin + 0.01f;
+			ImGui::TreePop();
+		}
+
+		if(ImGui::TreeNode("Secondary Specular & Jitter")){
+			ImGui::SliderFloat("Spec2 Shift", &t.spec2Shift, -1.0f, 1.0f, "%.3f");
+			ImGui::SliderFloat("Spec2 Exponent", &t.spec2Exponent, 1.0f, 150.0f, "%.1f");
+			ImGui::SliderFloat("Spec2 Scale", &t.spec2Scale, 0.0f, 1.5f, "%.2f");
+			ImGui::SliderFloat("Spec2 Albedo Boost", &t.spec2AlbedoBoost, 0.0f, 2.5f, "%.2f");
+			ImGui::SliderFloat("Jitter Freq", &t.jitterFreq, 0.0f, 150.0f, "%.1f");
+			ImGui::SliderFloat("Jitter Amp", &t.jitterAmp, 0.0f, 0.4f, "%.3f");
+			ImGui::SliderFloat("Spec Wrap Min", &t.specWrapMin, -1.0f, 0.99f, "%.2f");
+			ImGui::SliderFloat("Spec Wrap Max", &t.specWrapMax, -0.99f, 1.0f, "%.2f");
+			if (t.specWrapMax < t.specWrapMin + 0.01f) t.specWrapMax = t.specWrapMin + 0.01f;
+			ImGui::TreePop();
+		}
+
+		if(ImGui::TreeNode("Rim Light")){
+			ImGui::SliderFloat("Rim Power", &t.rimPower, 0.5f, 10.0f, "%.2f");
+			ImGui::SliderFloat("Rim Strength", &t.rimStrength, 0.0f, 2.0f, "%.2f");
+			ImGui::SliderFloat("Rim Backlight Min", &t.rimBacklightMin, 0.0f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Rim Wrap Min", &t.rimWrapMin, 0.0f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Rim Albedo Boost", &t.rimAlbedoBoost, 0.0f, 2.5f, "%.2f");
+			ImGui::SliderFloat("Rim Color Blend", &t.rimColorBlend, 0.0f, 1.0f, "%.2f");
+			ImGui::TreePop();
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawEyeTuning(ShaderTuningCB& tuning) {
+		if (!ImGui::TreeNode("Eye")) return;
+
+		auto& t = tuning.Eye;
+		if (ImGui::SmallButton("Reset##Eye")) t = EyeTuning{};
+
+		ImGui::PushItemWidth(-140.0f);
+		ImGui::SliderFloat("Light Color Blend", &t.lightColorBlend, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Diffuse Wrap", &t.diffuseWrap, 0.0f, 2.0f, "%.2f");
+		ImGui::SliderFloat("Light Scale", &t.lightScale, 0.0f, 2.0f, "%.2f");
+
+		ImGui::Separator();
+		ImGui::ColorEdit3("Lid Shadow Tint", &t.lidShadowTint.x, ImGuiColorEditFlags_Float);
+		ImGui::SliderFloat("Lid Shadow Start", &t.lidShadowStart, -1.0f, 0.99f, "%.2f");
+		ImGui::SliderFloat("Lid Shadow End", &t.lidShadowEnd, -0.99f, 1.0f, "%.2f");
+		if (t.lidShadowEnd < t.lidShadowStart + 0.01f) t.lidShadowEnd = t.lidShadowStart + 0.01f;
+
+		ImGui::Separator();
+		ImGui::SliderFloat("Catchlight Exp", &t.catchlightExponent, 4.0f, 400.0f, "%.1f");
+		ImGui::SliderFloat("Catchlight Edge Min", &t.catchlightEdgeMin, 0.0f, 0.99f, "%.2f");
+		ImGui::SliderFloat("Catchlight Edge Max", &t.catchlightEdgeMax, 0.01f, 1.0f, "%.2f");
+		if (t.catchlightEdgeMax < t.catchlightEdgeMin + 0.01f) t.catchlightEdgeMax = t.catchlightEdgeMin + 0.01f;
+		ImGui::SliderFloat("Catchlight Strength", &t.catchlightStrength, 0.0f, 3.0f, "%.2f");
+		ImGui::SliderFloat("Catchlight Color Mix", &t.catchlightColorMix, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Catchlight Lid Atten", &t.catchlightLidAtten, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Catchlight Max Lum", &t.catchlightMaxLum, 0.0f, 3.0f, "%.2f");
+		ImGui::PopItemWidth();
+
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawClothTuning(ShaderTuningCB& tuning) {
+		if (!ImGui::TreeNode("Cloth / Fabric")) return;
+
+		auto& t = tuning.Cloth;
+		if (ImGui::SmallButton("Reset##Cloth")) t = ClothTuning{};
+
+		ImGui::PushItemWidth(-140.0f);
+		ImGui::SliderFloat("Weave Fade LOD", &t.weaveFadeEndLod, 0.0f, 10.0f, "%.2f");
+		ImGui::SliderFloat("Weave Bump", &t.weaveBumpStrength, 0.0f, 0.5f, "%.3f");
+		ImGui::SliderFloat("Weave Albedo Amp", &t.weaveAlbedoAmp, 0.0f, 0.2f, "%.3f");
+		ImGui::SliderFloat("Delight Gamma", &t.delightGamma, 0.4f, 1.5f, "%.2f");
+		ImGui::SliderFloat("Delight Blend", &t.delightBlend, 0.0f, 1.0f, "%.2f");
+
+		ImGui::Separator();
+		ImGui::SliderFloat("Sheen Rim Power", &t.sheenRimPower, 0.5f, 10.0f, "%.2f");
+		ImGui::SliderFloat("Sheen Dark Base", &t.sheenDarkBase, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Sheen Albedo Lift", &t.sheenAlbedoLift, 0.0f, 0.5f, "%.3f");
+		ImGui::SliderFloat("Sheen Tint Blend", &t.sheenTintBlend, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Amb Sheen Power", &t.ambientSheenPower, 0.5f, 10.0f, "%.2f");
+		ImGui::SliderFloat("Amb Sheen Scale", &t.ambientSheenScale, 0.0f, 2.0f, "%.2f");
+		ImGui::SliderFloat("Shadow Bounce", &t.shadowBounce, 0.0f, 1.0f, "%.2f");
+		ImGui::PopItemWidth();
+
+		ImGui::TreePop();
+	}
+
+	void SceneControlGUI::DrawMonitorTuning(ShaderTuningCB& tuning) {
+		if (!ImGui::TreeNode("Monitor")) return;
+
+		auto& t = tuning.Monitor;
+		if (ImGui::SmallButton("Reset##Monitor")) t = MonitorTuning{};
+
+		ImGui::PushItemWidth(-140.0f);
+		ImGui::SliderFloat("LED Texel Step", &t.ledTexelStep, 1.0f, 32.0f, "%.1f");
+		ImGui::SliderFloat("LED Radius", &t.ledRadius, 0.05f, 0.50f, "%.3f");
+		ImGui::SliderFloat("LED Softness", &t.ledSoftness, 0.005f, 0.25f, "%.3f");
+		ImGui::SliderFloat("LED Darken", &t.ledDarken, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("LED Core Boost", &t.ledCoreBoost, 0.0f, 1.5f, "%.2f");
+		ImGui::SliderFloat("LED Fade LOD", &t.ledFadeEndLod, 0.0f, 8.0f, "%.2f");
+		ImGui::SliderFloat("LED Snap Width", &t.ledSnapBlendWidth, 0.01f, 1.0f, "%.2f");
+
+		ImGui::Separator();
+		ImGui::SliderFloat("Scanline Count", &t.scanlineCount, 10.0f, 600.0f, "%.0f");
+		ImGui::SliderFloat("Scanline Strength", &t.scanlineStrength, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Scanline Fade LOD", &t.scanlineFadeEndLod, 0.0f, 8.0f, "%.2f");
+
+		ImGui::Separator();
+		ImGui::SliderFloat("Scroll Speed", &t.scrollSpeed, -2.0f, 2.0f, "%.2f");
+		ImGui::SliderFloat("Scroll Width", &t.scrollWidth, 0.01f, 0.50f, "%.2f");
+		ImGui::SliderFloat("Scroll Boost", &t.scrollBoost, 0.0f, 1.0f, "%.2f");
+		ImGui::PopItemWidth();
+
+		ImGui::TreePop();
+	}
+
+
+	void SceneControlGUI::DrawEnvPostSection(ShaderTuningCB& tuning, PostProcessTuning& post) {
+		if (!ImGui::CollapsingHeader("Environment & Post Process")) return;
+
+		if (ImGui::SmallButton("Reset All Env & Post")) {
+			tuning.SkyFog = SkyFogTuning{};
+			post = PostProcessTuning{};
+		}
+
+		auto& sf = tuning.SkyFog;
+		ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 14.0f);
+		ImGui::PushItemWidth(-140.0f);
+
+		if (ImGui::TreeNode("Ambient & Sky")) {
+			if (ImGui::SmallButton("Reset##AmbSky")) {
+				post.ambientColor = PostProcessTuning{}.ambientColor;
+				sf.skyHorizonColor = SkyFogTuning{}.skyHorizonColor;
+				sf.skyZenithColor = SkyFogTuning{}.skyZenithColor;
+			}
+			ImGui::ColorEdit3("Ambient Color", &post.ambientColor.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
+			ImGui::ColorEdit3("Sky Horizon", &sf.skyHorizonColor.x, ImGuiColorEditFlags_Float);
+			ImGui::ColorEdit3("Sky Zenith", &sf.skyZenithColor.x, ImGuiColorEditFlags_Float);
+			ImGui::TreePop();
+		}
+
+		if (ImGui::TreeNode("Distance / Height Fog")) {
+			if (ImGui::SmallButton("Reset##DistFog")) {
+				const SkyFogTuning def{};
+				sf.fogColor = def.fogColor;
+				sf.fogMaxOpacity = def.fogMaxOpacity;
+				sf.fogStartDistance = def.fogStartDistance;
+				sf.fogDensity = def.fogDensity;
+				sf.fogHeightBase = def.fogHeightBase;
+				sf.fogHeightFalloff = def.fogHeightFalloff;
+				sf.fogHeightDensity = def.fogHeightDensity;
+				sf.fogSkyHeightMax = def.fogSkyHeightMax;
+			}
+			ImGui::ColorEdit3("Fog Color", &sf.fogColor.x, ImGuiColorEditFlags_Float);
+			ImGui::SliderFloat("Max Opacity", &sf.fogMaxOpacity, 0.0f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Start Distance", &sf.fogStartDistance, 0.0f, 2000.0f, "%.0f");
+			ImGui::SliderFloat("Density", &sf.fogDensity, 0.0f, 0.005f, "%.5f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("Height Base", &sf.fogHeightBase, -500.0f, 500.0f, "%.1f");
+			ImGui::SliderFloat("Height Falloff", &sf.fogHeightFalloff, 0.0f, 0.05f, "%.4f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("Height Density", &sf.fogHeightDensity, 0.0f, 0.01f, "%.5f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("Sky Height Max", &sf.fogSkyHeightMax, 0.01f, 1.0f, "%.2f");
+			ImGui::TreePop();
+		}
+
+		if (ImGui::TreeNode("Volumetric Fog##Env")) {
+			if (ImGui::SmallButton("Reset##VolFog")) {
+				const SkyFogTuning def{};
+				sf.volFogStepCount = def.volFogStepCount;
+				sf.volFogStartDistance = def.volFogStartDistance;
+				sf.volFogMaxDistance = def.volFogMaxDistance;
+				sf.volFogDensity = def.volFogDensity;
+				sf.volFogExtinctionScale = def.volFogExtinctionScale;
+				sf.volFogScatterStrength = def.volFogScatterStrength;
+				sf.volFogAnisotropy = def.volFogAnisotropy;
+				sf.volFogIsoBlend = def.volFogIsoBlend;
+				sf.volFogHeightFalloff = def.volFogHeightFalloff;
+				sf.volFogMinStepLength = def.volFogMinStepLength;
+			}
+			int steps = static_cast<int>(sf.volFogStepCount);
+			if (ImGui::SliderInt("Step Count", &steps, 1, 32)) {
+				sf.volFogStepCount = static_cast<uint32_t>(steps);
+			}
+			ImGui::SliderFloat("Start Dist", &sf.volFogStartDistance, 0.0f, 500.0f, "%.1f");
+			ImGui::SliderFloat("Max Dist", &sf.volFogMaxDistance, 100.0f, 5000.0f, "%.0f");
+			ImGui::SliderFloat("Vol Density", &sf.volFogDensity, 0.0f, 0.01f, "%.5f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("Extinction Scale", &sf.volFogExtinctionScale, 0.0f, 3.0f, "%.2f");
+			ImGui::SliderFloat("Scatter Strength", &sf.volFogScatterStrength, 0.0f, 30.0f, "%.2f");
+			ImGui::SliderFloat("Anisotropy (g)", &sf.volFogAnisotropy, -0.95f, 0.95f, "%.2f");
+			ImGui::SliderFloat("Iso Blend", &sf.volFogIsoBlend, 0.0f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Height Falloff##Vol", &sf.volFogHeightFalloff, 0.0f, 0.02f, "%.4f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("Min Step Length", &sf.volFogMinStepLength, 5.0f, 300.0f, "%.1f");
+			ImGui::TreePop();
+		}
+
+		if (ImGui::TreeNode("Bloom")) {
+			if (ImGui::SmallButton("Reset##Bloom")) {
+				const PostProcessTuning def{};
+				post.bloomThreshold = def.bloomThreshold;
+				post.bloomKnee = def.bloomKnee;
+				post.bloomSpread = def.bloomSpread;
+				post.bloomIntensity = def.bloomIntensity;
+			}
+			ImGui::SliderFloat("Threshold", &post.bloomThreshold, 0.0f, 5.0f, "%.2f");
+			ImGui::SliderFloat("Knee", &post.bloomKnee, 0.0f, 2.0f, "%.2f");
+			ImGui::SliderFloat("Spread", &post.bloomSpread, 0.25f, 5.0f, "%.2f");
+			ImGui::SliderFloat("Intensity", &post.bloomIntensity, 0.0f, 3.0f, "%.2f");
+			ImGui::TreePop();
+		}
+
+		if (ImGui::TreeNode("Composite / Tonemap")) {
+			if (ImGui::SmallButton("Reset##Composite")) {
+				const PostProcessTuning def{};
+				post.tonemapExposure = def.tonemapExposure;
+				post.bilateralDepthSigma = def.bilateralDepthSigma;
+				post.bilateralSpatialSigma = def.bilateralSpatialSigma;
+			}
+			ImGui::SliderFloat("Exposure", &post.tonemapExposure, 0.1f, 4.0f, "%.2f");
+			ImGui::SliderFloat("Depth Sigma", &post.bilateralDepthSigma, 0.002f, 0.20f, "%.4f", ImGuiSliderFlags_Logarithmic);
+			ImGui::SliderFloat("Spatial Sigma", &post.bilateralSpatialSigma, 0.25f, 4.0f, "%.2f");
+			ImGui::TreePop();
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::PopStyleVar();
+	}
+
 	void SceneControlGUI::DrawReflectionBlurSection(ReflectionBlurParams& reflBlur){
 		if (!ImGui::CollapsingHeader("Reflection Blur")) return;
 
@@ -436,6 +769,12 @@ namespace Tools{
 		ImGui::SetNextItemWidth(190.0f);
 		ImGui::SliderFloat("Depth Thresh", &reflBlur.depthThreshold, 0.005f, 0.25f, "%.3f");
 
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Roughness Scale", &reflBlur.roughnessScale, 0.5f, 10.0f, "%.2f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Roughness Sigma", &reflBlur.roughnessSigma, 0.01f, 0.50f, "%.3f");
+
 		ImGui::EndDisabled();
 	}
 
@@ -446,7 +785,7 @@ namespace Tools{
 			scales = PassScaleParams{};
 		}
 
-		DrawScaleCombo("Volumetric Fog", scales.volFogDownScale, 4);
+		DrawScaleCombo("Volumetric Fog##Scales", scales.volFogDownScale, 4);
 		DrawScaleCombo("Reflection", scales.reflectionDownScale, 4);
 		DrawScaleCombo("Bloom", scales.bloomDownScale, 4);
 	}
