@@ -117,6 +117,9 @@
     <ClCompile Include="src\Core\Tools\SceneControlGUI.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="src\Core\Tools\ImGuiManager.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Core\App.h">
@@ -257,6 +260,9 @@
     <ClInclude Include="include\Graphics\ShaderTuning.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="include\Core\Tools\ImGuiManager.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CelShading.rc">
@@ -285,5 +291,6 @@
     <None Include="assets\shaders\ReflectionBlurHCS.hlsl" />
     <None Include="assets\shaders\ReflectionBlurVCS.hlsl" />
     <None Include="assets\shaders\ShaderTuning.hlsli" />
+    <None Include="assets\shaders\compute\SubCamUpScaleCS.hlsl" />
   </ItemGroup>
 </Project>
