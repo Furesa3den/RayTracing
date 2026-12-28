@@ -82,14 +82,14 @@ bool Engine::Init(HWND hwnd, UINT windowWidth, UINT windowHeight) {
 		return false;
 	}
 
-	Tools::PerformanceGUI::InitDesc guiDesc = {};
+	Tools::ImGuiManager::InitDesc guiDesc = {};
 	guiDesc.hWnd = m_hWnd;
 	guiDesc.device = m_pDevice.Get();
 	guiDesc.commandQueue = m_pQueue.Get();
 	guiDesc.numFramesInFlight = FRAME_BUFFER_COUNT;
 	guiDesc.rtvFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 	guiDesc.dsvFormat = DXGI_FORMAT_D32_FLOAT;
-	if (!m_perfGui.Init(guiDesc)) {
+	if (!m_imguiManager.Init(guiDesc)) {
 		DebugLog("パフォーマンスGUIの初期化に失敗\n");
 		return false;
 	}
@@ -103,9 +103,9 @@ void Engine::UpdateInput()
 	m_input.Update();
 
 	// F1でパフォーマンスGUIを切り替え
-	if (m_input.IsKeyTriggered(kPerfToggleKey))
+	if (m_input.IsKeyTriggered(kGuiToggleKey))
 	{
-		TogglePerformanceGUI();
+		ToggleGUI();
 	}
 
 	// F2でVSyncを切り替え
@@ -183,7 +183,7 @@ void Engine::WaitForGpu() {
 
 void Engine::EndRender() {
 	// パフォーマンス GUI をバックバッファの最前面に描画（OFF 時は即時リターン）
-	DrawPerformanceGUI();
+	DrawGUI();
 
 	// レンダーターゲットに書き込み終わるまで待つ
 	auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(
@@ -212,7 +212,7 @@ void Engine::EndRender() {
 
 void Engine::Shutdown() {
 	WaitForGpu(); // GPUが参照中のリソースを解放しないよう完了待ち
-	m_perfGui.Shutdown();
+	m_imguiManager.Shutdown();
 
 	if (m_fenceEvent != nullptr)
 	{
@@ -258,7 +258,7 @@ bool Engine::CopyToRenderTarget(ID3D12Resource* src, D3D12_RESOURCE_STATES srcSt
 
 void Engine::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp)
 {
-	if (m_perfGui.ProcessMessage(msg, wp, lp, static_cast<bool>(m_customGuiCallback))) return;
+	if (m_imguiManager.ProcessMessage(msg, wp, lp)) return;
 
 	m_input.ProcessMessage(msg, wp, lp);
 }
@@ -607,15 +607,15 @@ bool Engine::CreateDepthStencil() {
 
 #pragma endregion
 
-#pragma region パフォーマンス計測
-void Engine::DrawPerformanceGUI(){
+#pragma region GUI管理
+void Engine::DrawGUI(){
 	// 非表示時は計測も描画も一切行わない
 	if (m_currentRenderTarget == nullptr) return;
 	
 	auto currentRtvHandle = m_pRtvHeap->GetCPUDescriptorHandleForHeapStart();
 	currentRtvHandle.ptr += m_CurrentBackBufferIndex * m_RtvDescriptorSize;
 
-	Tools::PerformanceGUI::DrawDesc desc = {};
+	Tools::ImGuiManager::DrawDesc desc = {};
 	desc.commandList = m_pCommandList.Get();
 	desc.rtvHandle = currentRtvHandle;
 	desc.viewport = m_Viewport;
@@ -625,22 +625,21 @@ void Engine::DrawPerformanceGUI(){
 	desc.vsyncEnabled = m_vsyncEnabled;
 	desc.tearingSupported = m_tearingSupported;
 	desc.onVSyncChanged = [this](bool enabled) { SetVSync(enabled); };
-	desc.onDrawCustomGui = m_customGuiCallback;
 
-	m_perfGui.Draw(desc);
+	m_imguiManager.Draw(desc);
 }
 
-void Engine::TogglePerformanceGUI() { m_perfGui.Toggle(); }
+void Engine::ToggleGUI() { m_imguiManager.Toggle(); }
 
-void Engine::SetCustomGuiCallback(std::function<void()> callback) {
-	m_customGuiCallback = std::move(callback);
+void Engine::SetSceneControlContextProvider(std::function<Tools::SceneControlContext()> provider) {
+	m_imguiManager.SetSceneControlContextProvider(std::move(provider));
 }
 
 void Engine::SetRayStats(const PerformanceGUI::RayStats& stats) {
-	m_perfGui.SetRayStats(stats);
+	m_imguiManager.SetRayStats(stats);
 }
 
-bool Engine::IsPerformanceGUIVisible() const { return m_perfGui.IsVisible(); }
+bool Engine::IsGUIVisible() const { return m_imguiManager.IsVisible(); }
 
 #pragma endregion
 
@@ -650,7 +649,7 @@ void Engine::SetVSync(bool enabled){
 	m_vsyncEnabled = enabled;
 
 	// 計測値が混ざらないよう集計をリセット
-	m_perfGui.ResetMetrics();
+	m_imguiManager.ResetPerformanceMetrics();
 }
 
 void Engine::ToggleVSync() { SetVSync(!m_vsyncEnabled); }

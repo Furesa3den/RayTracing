@@ -5,7 +5,7 @@
 #include <dxgi1_5.h>
 #include "Core/ComPtr.h"
 #include "Core/Input.h"
-#include "Core/Tools/PerformanceGUI.h"
+#include "Core/Tools/ImGuiManager.h"
 
 #pragma comment(lib, "d3d12.lib") // d3d12ライブラリをリンクする
 #pragma comment (lib, "dxgi.lib") // dxgiライブラリをリンクする
@@ -43,10 +43,10 @@ public:
 	void UpdateInput();
 	void ProcessMessage(UINT msg, WPARAM wp, LPARAM lp);
 
-	void DrawPerformanceGUI(); // パフォーマンス計測&GUI描画
-	void TogglePerformanceGUI(); // 表示・非表示の切り替え
-	void SetCustomGuiCallback(std::function<void()> callback);
-	bool IsPerformanceGUIVisible() const;
+	void DrawGUI(); // サイドパネルGUI描画
+	void ToggleGUI(); // 表示・非表示の切り替え
+	void SetSceneControlContextProvider(std::function<Tools::SceneControlContext()> provider);
+	bool IsGUIVisible() const;
 
 	void SetVSync(bool enabled);
 	void ToggleVSync();
@@ -113,10 +113,9 @@ private: // 描画ループで使用するもの
 	ID3D12Resource* m_currentRenderTarget = nullptr; // 現在のフレームのレンダーターゲットを一時的に保存しておく関数
 	void MoveToNextFrame(); // 次のバックバッファの準備完了だけを待つ(CPU-GPU並列実行)
 
-private: // パフォーマンス計測・GUI用
-	static constexpr uint8_t kPerfToggleKey = VK_F1; // 表示切り替えキー
-	Tools::PerformanceGUI m_perfGui;
-	std::function<void()> m_customGuiCallback;
+private: // ImGui(サイドパネル)用
+	static constexpr uint8_t kGuiToggleKey = VK_F1; // 表示切り替えキー
+	Tools::ImGuiManager m_imguiManager;
 
 private: // Vsync切り替え用
 	static constexpr uint8_t kVSyncToggleKey = VK_F2; // VSync切り替えキー

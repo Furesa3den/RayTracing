@@ -4,105 +4,24 @@
 #include <vector>
 #include <psapi.h>
 #include "imgui.h"
-#include "imgui_impl_win32.h"
-#include "imgui_impl_dx12.h"
-
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
-	HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace Tools {
-	bool PerformanceGUI::Init(const InitDesc& desc) {
-		if (!desc.hWnd || !desc.device || !desc.commandQueue) return false;
-
-		m_hWnd = desc.hWnd;
+	void PerformanceGUI::Init(ID3D12Device* device) {
+		if (!device) return;
 
 		// 1．VRAM計測用に現在のデバイスに対応するIDXGIAdapter3を取得
 		ComPtr<IDXGIFactory4> factory;
 		if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(factory.GetAddressOf())))) {
-			const LUID luid = desc.device->GetAdapterLuid();
+			const LUID luid = device->GetAdapterLuid();
 			factory->EnumAdapterByLuid(luid, IID_PPV_ARGS(m_pAdapter.ReleaseAndGetAddressOf()));
 		}
 
 		// CPU/GPUの型名を取得してキャッシュ
-		QueryHardwareInfo(desc.device);
-
-		// 2．ImGui専用SRVディスクリプタヒープを作成
-		D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
-		heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-		heapDesc.NumDescriptors = 1;
-		heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-		if (FAILED(desc.device->CreateDescriptorHeap(
-			&heapDesc, IID_PPV_ARGS(m_pSrvHeap.ReleaseAndGetAddressOf())))) {
-			return false;
-		}
-
-		// 3．Dear ImGui初期化
-		IMGUI_CHECKVERSION();
-		ImGui::CreateContext();
-		ImGui::StyleColorsDark();
-
-		if (!ImGui_ImplWin32_Init(m_hWnd)) {
-			ImGui::DestroyContext();
-			m_pSrvHeap.Reset();
-			return false;
-		}
-
-		// Dear ImGui v1.91+ の初期化形式
-		ImGui_ImplDX12_InitInfo initInfo = {};
-		initInfo.Device = desc.device;
-		initInfo.CommandQueue = desc.commandQueue;
-		initInfo.NumFramesInFlight = desc.numFramesInFlight;
-		initInfo.RTVFormat = desc.rtvFormat;
-		initInfo.DSVFormat = desc.dsvFormat;
-		initInfo.SrvDescriptorHeap = m_pSrvHeap.Get();
-		initInfo.LegacySingleSrvCpuDescriptor = m_pSrvHeap->GetCPUDescriptorHandleForHeapStart();
-		initInfo.LegacySingleSrvGpuDescriptor = m_pSrvHeap->GetGPUDescriptorHandleForHeapStart();
-
-		if (!ImGui_ImplDX12_Init(&initInfo)) {
-			ImGui_ImplWin32_Shutdown();
-			ImGui::DestroyContext();
-			m_pSrvHeap.Reset();
-			return false;
-		}
-
-		m_imguiReady = true;
-		return true;
+		QueryHardwareInfo(device);
 	}
 
 	void PerformanceGUI::Shutdown() {
-		if (!m_imguiReady) return;
-
-		ImGui_ImplDX12_Shutdown();
-		ImGui_ImplWin32_Shutdown();
-		ImGui::DestroyContext();
-
-		m_pSrvHeap.Reset();
 		m_pAdapter.Reset();
-		m_hWnd = nullptr;
-		m_imguiReady = false;
-	}
-
-	bool PerformanceGUI::ProcessMessage(UINT msg, WPARAM wp, LPARAM lp, bool hasCustomGui) {
-		if (!m_imguiReady || (!m_visible && !hasCustomGui)) return false;
-
-		ImGui_ImplWin32_WndProcHandler(m_hWnd, msg, wp, lp);
-
-		// パフォーマンスウィンドウ上をドラッグ・ホイール操作した時にカメラが動かないようにする
-		// ※ 離上(UP)やフォーカス喪失は入力クラスへ通して押しっぱなしを防ぐ
-		const ImGuiIO& io = ImGui::GetIO();
-		if (io.WantCaptureMouse &&
-			(msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN
-				|| msg == WM_MBUTTONDOWN || msg == WM_MOUSEWHEEL))
-		{
-			return true;
-		}
-		if(io.WantCaptureKeyboard &&
-			(msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_CHAR))
-		{
-			return true;
-		}
-
-		return false;
 	}
 
 	void PerformanceGUI::UpdateMetrics(){
@@ -168,50 +87,9 @@ namespace Tools {
 		}
 	}
 
-	void PerformanceGUI::Draw(const DrawDesc& desc){
-		const bool drawPerf = m_visible;
-		const bool drawCustom = static_cast<bool>(desc.onDrawCustomGui);
-
-		// 非表示時は計測も描画も一切行わない
-		if (!m_imguiReady || desc.commandList == nullptr || (!drawPerf && !drawCustom)) return;
-
-		if(drawPerf) UpdateMetrics();
-
-		ImGui_ImplDX12_NewFrame();
-		ImGui_ImplWin32_NewFrame();
-		ImGui::NewFrame();
-
-		if(drawPerf) CreatePerformanceGUI(desc);
-		
-		if (drawCustom) desc.onDrawCustomGui();
-
-		ImGui::Render();
-
-		// DXR 描画後に変わっている RTV・ヒープ・ビューポートを再設定してから描画
-		desc.commandList->OMSetRenderTargets(1, &desc.rtvHandle, FALSE, nullptr);
-		desc.commandList->RSSetViewports(1, &desc.viewport);
-		desc.commandList->RSSetScissorRects(1, &desc.scissorRect);
-
-		ID3D12DescriptorHeap* heaps[] = { m_pSrvHeap.Get() };
-		desc.commandList->SetDescriptorHeaps(1, heaps);
-
-		ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), desc.commandList);
-	}
-
-	void PerformanceGUI::CreatePerformanceGUI(const DrawDesc& desc){
-		// 右上に半透明のオーバーレイとして配置
-		const float winPosX = static_cast<float>(desc.width) - kWindowWidth - 10.0f;
-		ImGui::SetNextWindowPos(ImVec2(winPosX, 10.0f), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSizeConstraints(
-			ImVec2(kWindowWidth, 0.0f),
-			ImVec2(kWindowWidth, FLT_MAX));
-		ImGui::SetNextWindowBgAlpha(0.65f);
-
-		constexpr ImGuiWindowFlags flags =
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
-
-		if (ImGui::Begin("Performance [F1: Toggle]", nullptr, flags))
-		{
+	void PerformanceGUI::DrawContents(const DrawDesc& desc){
+		// ── Frame Timing ───────────────────────────────────────────────────
+		if(ImGui::CollapsingHeader("Frame Timing", ImGuiTreeNodeFlags_DefaultOpen)) {
 			// FPS & フレーム時間
 			ImGui::Text("FPS (avg)  : %6.1f", m_perfStats.fps);
 			ImGui::Text("Frame Time : %6.2f ms", m_perfStats.frameTimeMs);
@@ -219,15 +97,16 @@ namespace Tools {
 				m_perfStats.minFrameTimeMs,
 				m_perfStats.maxFrameTimeMs);
 
-			ImGui::PlotLines(
-				"##FrameTime",
-				m_perfStats.frameTimeHistory.data(),
-				static_cast<int>(kHistoryCount),
-				static_cast<int>(m_perfStats.historyOffset),
-				nullptr, 0.0f, 33.3f, ImVec2(240.0f, 45.0f));
+				ImGui::PlotLines(
+					"##FrameTime",
+					m_perfStats.frameTimeHistory.data(),
+					static_cast<int>(kHistoryCount),
+					static_cast<int>(m_perfStats.historyOffset),
+					nullptr, 0.0f, 33.3f, ImVec2(240.0f, 45.0f));
+		}
 
-			ImGui::Separator();
-
+		// ── Memory ─────────────────────────────────────────────────────────
+		if(ImGui::CollapsingHeader("Memory", ImGuiTreeNodeFlags_DefaultOpen)){
 			// CPU メモリ（RAM）
 			ImGui::Text("RAM (Working) : %.1f MB", m_perfStats.ramWorkingMB);
 			ImGui::Text("RAM (Private) : %.1f MB", m_perfStats.ramPrivateMB);
@@ -240,75 +119,71 @@ namespace Tools {
 					m_perfStats.vramUsageMB, m_perfStats.vramBudgetMB);
 				ImGui::ProgressBar(ratio, ImVec2(240.0f, 14.0f));
 			}
+		}
 
-			// DXR レイ統計
-			if (m_rayStats.valid)
-			{
-				const uint64_t totalRays =
-					static_cast<uint64_t>(m_rayStats.primary) +
-					static_cast<uint64_t>(m_rayStats.reflect) +
-					static_cast<uint64_t>(m_rayStats.shadow) +
-					static_cast<uint64_t>(m_rayStats.volFog);
+		// ── DXR Ray Statistics ─────────────────────────────────────────────
+		if(m_rayStats.valid && ImGui::CollapsingHeader("Ray Statistics", ImGuiTreeNodeFlags_DefaultOpen)){
+			const uint64_t totalRays =
+				static_cast<uint64_t>(m_rayStats.primary) +
+				static_cast<uint64_t>(m_rayStats.reflect) +
+				static_cast<uint64_t>(m_rayStats.shadow) +
+				static_cast<uint64_t>(m_rayStats.volFog);
 
-				const double pixelCount =
-					static_cast<double>(desc.width) * static_cast<double>(desc.height);
-				const double raysPerPixel = (pixelCount > 0.0) ? (totalRays / pixelCount) : 0.0;
-				const double mraysPerSec = (totalRays * static_cast<double>(m_perfStats.fps)) / 1e6;
-
-				ImGui::Separator();
-				ImGui::Text("Rays / Frame : %llu (%.2f / px)", totalRays, raysPerPixel);
-				ImGui::Text("Throughput   : %.1f MRays/s", mraysPerSec);
-				ImGui::Text("Primary      : %u", m_rayStats.primary);
-				ImGui::Text("Reflect      : %u", m_rayStats.reflect);
-				ImGui::Text("Shadow       : %u", m_rayStats.shadow);
-				ImGui::Text("VolFog       : %u", m_rayStats.volFog);
-
-				constexpr const char* kCamNames[RayStats::kCameraCount] = { "Main", "Sub" };
-				for (size_t c = 0; c < RayStats::kCameraCount; ++c)
-				{
-					if (ImGui::TreeNode(reinterpret_cast<void*>(c), "Camera %s", kCamNames[c])) {
-						const auto& cam = m_rayStats.cameras[c];
-						ImGui::Text("Total   : %u", cam.Total());
-						ImGui::Text(" Primary: %u", cam.primary);
-						ImGui::Text(" Reflect: %u", cam.reflect);
-						ImGui::Text(" Shadow : %u", cam.shadow);
-						ImGui::Text(" VolFog : %u", cam.volFog);
-
-						ImGui::TreePop();
-					}
-				}
-			}
+			const double pixelCount =
+				static_cast<double>(desc.width) * static_cast<double>(desc.height);
+			const double raysPerPixel = (pixelCount > 0.0) ? (totalRays / pixelCount) : 0.0;
+			const double mraysPerSec = (totalRays * static_cast<double>(m_perfStats.fps)) / 1e6;
 
 			ImGui::Separator();
+			ImGui::Text("Rays / Frame : %llu (%.2f / px)", totalRays, raysPerPixel);
+			ImGui::Text("Throughput   : %.1f MRays/s", mraysPerSec);
+			ImGui::Text("Primary      : %u", m_rayStats.primary);
+			ImGui::Text("Reflect      : %u", m_rayStats.reflect);
+			ImGui::Text("Shadow       : %u", m_rayStats.shadow);
+			ImGui::Text("VolFog       : %u", m_rayStats.volFog);
 
-			// 描画環境情報
-			if (ImGui::CollapsingHeader("Environment")) {
-				ImGui::TextWrapped("CPU : %s", m_cpuName.c_str());
-				if (m_cpuPhysicalCores > 0) {
-					ImGui::Text("  Cores / Threads: %uC / %uT",
-						m_cpuPhysicalCores, m_cpuLogicalThreads);
-				}
-				ImGui::TextWrapped("GPU : %s", m_gpuName.c_str());
-				ImGui::Text("  DXR Support: %s", m_dxrTierName.c_str());
-				ImGui::Text("Resolution : %ux%u", desc.width, desc.height);
+			constexpr const char* kCamNames[RayStats::kCameraCount] = { "Main", "Sub" };
+			for (size_t c = 0; c < RayStats::kCameraCount; ++c)
+			{
+				if (ImGui::TreeNode(reinterpret_cast<void*>(c), "Camera %s", kCamNames[c])) {
+					const auto& cam = m_rayStats.cameras[c];
+					ImGui::Text("Total   : %u", cam.Total());
+					ImGui::Text(" Primary: %u", cam.primary);
+					ImGui::Text(" Reflect: %u", cam.reflect);
+					ImGui::Text(" Shadow : %u", cam.shadow);
+					ImGui::Text(" VolFog : %u", cam.volFog);
 
-				bool vsync = desc.vsyncEnabled;
-				if (ImGui::Checkbox("VSync [F2]", &vsync))
-				{
-					if (desc.onVSyncChanged)
-					{
-						desc.onVSyncChanged(vsync);
-					}
-				}
-
-				if (!desc.vsyncEnabled && !desc.tearingSupported)
-				{
-					ImGui::SameLine();
-					ImGui::TextDisabled("(Tearing N/A)");
+					ImGui::TreePop();
 				}
 			}
 		}
-		ImGui::End();
+
+		// ── Environment ────────────────────────────────────────────────────
+		if(ImGui::CollapsingHeader("Environment", ImGuiTreeNodeFlags_DefaultOpen)){
+			ImGui::TextWrapped("CPU : %s", m_cpuName.c_str());
+			if (m_cpuPhysicalCores > 0) {
+				ImGui::Text("  Cores / Threads: %uC / %uT",
+					m_cpuPhysicalCores, m_cpuLogicalThreads);
+			}
+			ImGui::TextWrapped("GPU : %s", m_gpuName.c_str());
+			ImGui::Text("  DXR Support: %s", m_dxrTierName.c_str());
+			ImGui::Text("Resolution : %ux%u", desc.width, desc.height);
+
+			bool vsync = desc.vsyncEnabled;
+			if (ImGui::Checkbox("VSync [F2]", &vsync))
+			{
+				if (desc.onVSyncChanged)
+				{
+					desc.onVSyncChanged(vsync);
+				}
+			}
+
+			if (!desc.vsyncEnabled && !desc.tearingSupported)
+			{
+				ImGui::SameLine();
+				ImGui::TextDisabled("(Tearing N/A)");
+			}
+		}
 	}
 
 	void PerformanceGUI::QueryHardwareInfo(ID3D12Device* device){
@@ -402,26 +277,6 @@ namespace Tools {
 				}
 			}
 		}
-	}
-
-	void PerformanceGUI::Toggle()
-	{
-		SetVisible(!m_visible);
-	}
-
-	void PerformanceGUI::SetVisible(bool visible)
-	{
-		if (m_visible == visible) return;
-		m_visible = visible;
-		if (m_visible)
-		{
-			ResetMetrics(true);
-		}
-	}
-
-	bool PerformanceGUI::IsVisible() const
-	{
-		return m_visible;
 	}
 
 	void PerformanceGUI::ResetMetrics(bool immediateMemRefresh)

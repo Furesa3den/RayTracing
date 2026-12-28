@@ -232,6 +232,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClCompile Include="external\Dear_ImGui\imgui_widgets.cpp" />
     <ClCompile Include="src\Core\App.cpp" />
     <ClCompile Include="src\Core\Input.cpp" />
+    <ClCompile Include="src\Core\Tools\ImGuiManager.cpp" />
     <ClCompile Include="src\Core\Tools\PerformanceGUI.cpp" />
     <ClCompile Include="src\Core\Tools\SceneControlGUI.cpp" />
     <ClCompile Include="src\Graphics\RayTracingPipeline.cpp" />
@@ -272,6 +273,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClInclude Include="include\Core\Input.h" />
     <ClInclude Include="include\Core\Math.h" />
     <ClInclude Include="include\Core\ScopedTimer.h" />
+    <ClInclude Include="include\Core\Tools\ImGuiManager.h" />
     <ClInclude Include="include\Core\Tools\PerformanceGUI.h" />
     <ClInclude Include="include\Core\Tools\SceneControlGUI.h" />
     <ClInclude Include="include\Graphics\Light.h" />

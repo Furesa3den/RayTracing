@@ -39,45 +39,21 @@ namespace Tools{
 			bool valid = false;
 		};
 
-		struct InitDesc {
-			HWND hWnd = nullptr;
-			ID3D12Device* device = nullptr;
-			ID3D12CommandQueue* commandQueue = nullptr;
-			UINT numFramesInFlight = 2;
-			DXGI_FORMAT rtvFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
-			DXGI_FORMAT dsvFormat = DXGI_FORMAT_D32_FLOAT;
-		};
-
 		struct DrawDesc {
-			ID3D12GraphicsCommandList* commandList = nullptr;
-			D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = {};
-			D3D12_VIEWPORT viewport = {};
-			D3D12_RECT scissorRect = {};
 			UINT width = 0;
 			UINT height = 0;
 			bool vsyncEnabled = true;
 			bool tearingSupported = false;
 			std::function<void(bool)> onVSyncChanged;
-			std::function<void()> onDrawCustomGui;
 		};
 
 	public:
-		bool Init(const InitDesc& desc);
-
-		// ※ 呼び出し前に必ずGPUの完了待ち(WaitForGpu)を行うこと
+		void Init(ID3D12Device* device);
 		void Shutdown();
-
-		// ウィンドウメッセージをImGuiに渡す
-		// GUI上の操作としてマウス入力を消費した場合はtrueを返す
-		bool ProcessMessage(UINT msg, WPARAM wp, LPARAM lp, bool hasCustomGui = false);
-
+		void UpdateMetrics();
 		// 計測を更新してオーバーレイを描画する(非表示は何もしない)
-		void Draw(const DrawDesc& desc);
+		void DrawContents(const DrawDesc& desc);
 		void CreatePerformanceGUI(const DrawDesc& desc);
-
-		void Toggle();
-		void SetVisible(bool visible);
-		bool IsVisible() const;
 
 		// VSync切り替え時など、旧モードの計測値が混ざるのを防ぐためのリセット
 		void ResetMetrics(bool immediateMemRefresh = false);
@@ -88,7 +64,6 @@ namespace Tools{
 		static constexpr size_t kHistoryCount     = 120; // グラフに保持するフレーム数
 		static constexpr double kDisplayUpdateSec = 0.5; // FPS・FrameTimeの表示更新間隔(秒)
 		static constexpr double kMemUpdateSec     = 0.5; // RAM / VRAMの更新間隔(秒)
-		static constexpr float  kWindowWidth      = 340.0f; // GUIウィンドウの固定横幅(px)
 
 		struct PerfStats {
 			float fps            = 0.0f;
@@ -104,13 +79,9 @@ namespace Tools{
 			size_t historyOffset = 0;
 		};
 
-		void UpdateMetrics();
 		void QueryHardwareInfo(ID3D12Device* device);
 
 	private:
-		HWND m_hWnd = nullptr;
-		bool m_visible = true;
-		bool m_imguiReady = false;
 		bool m_timerValid = false;
 
 		std::chrono::steady_clock::time_point m_prevFrameTime{};
@@ -130,6 +101,5 @@ namespace Tools{
 		std::string m_dxrTierName = "Unknown";
 
 		ComPtr<IDXGIAdapter3> m_pAdapter = nullptr;
-		ComPtr<ID3D12DescriptorHeap> m_pSrvHeap = nullptr;
 	};
 }

@@ -36,7 +36,7 @@ ComPtr<ID3D12Resource> RayTracingScene::CreateBuffer(
 
 RayTracingScene::~RayTracingScene()
 {
-	if (g_Engine) g_Engine->SetCustomGuiCallback(nullptr);
+	if (g_Engine) g_Engine->SetSceneControlContextProvider(nullptr);
 
 	// 永続マップしていたUpload/ReadbackバッファをUnmap
 	for (UINT f = 0; f < Engine::FRAME_BUFFER_COUNT; ++f)
@@ -310,8 +310,8 @@ bool RayTracingScene::Init()
 
 	m_prevTime = std::chrono::steady_clock::now();
 
-	g_Engine->SetCustomGuiCallback([this]() {
-		Tools::SceneControlContext guiCtx = {
+	g_Engine->SetSceneControlContextProvider([this]() {
+		return Tools::SceneControlContext {
 			.models = m_models,
 			.modelCount = kModelCount,
 			.animModel = m_models[0],
@@ -321,7 +321,6 @@ bool RayTracingScene::Init()
 			.reflBlur = &m_reflBlurParams,
 			.passScales = &m_passScales,
 		};
-		m_sceneGui.Draw(guiCtx);
 	});
 
 	DebugLog("レイトレーシングシーンの初期化に成功\n");
@@ -352,8 +351,6 @@ void RayTracingScene::Update()
 			m_asDirty |= m_models[m]->UpdateAnimation(deltaTime, currentIndex);
 		}
 	}
-
-	if (input.IsKeyTriggered(VK_F3)) m_sceneGui.Toggle();
 
 	float wheel = input.GetMouseWheel();
 	if (wheel != 0.0f)

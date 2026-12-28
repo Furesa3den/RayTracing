@@ -45,11 +45,10 @@ namespace Tools{
 
 	class SceneControlGUI {
 	public:
-		void Draw(const SceneControlContext& ctx);
-
-		void Toggle();
-		void SetVisible(bool visible);
-		bool IsVisible() const;
+		// 各タブの中身を描画する
+		void DrawModelAnimTab(const SceneControlContext& ctx);
+		void DrawShaderTab(const SceneControlContext& ctx);
+		void DrawPostProcessTab(const SceneControlContext& ctx);
 
 	private:
 		void DrawAnimationSection(Objects::ModelBase* animModel);
@@ -63,7 +62,7 @@ namespace Tools{
 
 		void DrawSpotLightSection(Objects::Lights::SpotLightController& spotCtrl);
 		
-		// A: ShaderType別チューニング
+		// Shaderタブ: ShaderType別チューニング
 		void DrawShaderTuningSection(ShaderTuningCB& tuning);
 		void DrawCommonLightingTuning(ShaderTuningCB& tuning);
 		void DrawSkinTuning(ShaderTuningCB& tuning);
@@ -72,16 +71,12 @@ namespace Tools{
 		void DrawClothTuning(ShaderTuningCB& tuning);
 		void DrawMonitorTuning(ShaderTuningCB& tuning);
 
-		// B: 環境・フォグ・ポストプロセル
-		void DrawEnvPostSection(ShaderTuningCB& tuning, PostProcessTuning& post);
-		
+		// Post Processタブ: 環境・フォグ・ポストプロセル
 		void DrawReflectionBlurSection(ReflectionBlurParams& reflBlur);
 		void DrawPassScaleSection(PassScaleParams& scales);
+		void DrawEnvPostSection(ShaderTuningCB& tuning, PostProcessTuning& post);
 
 	private:
-		static constexpr float kWindwoWidth = 360.0f;
-
-		bool m_visible = true;
 		int m_selectedLight = 0;
 	};
 }

@@ -71,56 +71,41 @@ namespace Tools{
 		}
 	}
 
+	// =========================================================================
+	//  タブ別エントリポイント
+	// =========================================================================
+	void SceneControlGUI::DrawModelAnimTab(const SceneControlContext& ctx) {
+		DrawAnimationSection(ctx.animModel);
 
-	void SceneControlGUI::Draw(const SceneControlContext& ctx)
-	{
-		if (!m_visible) return;
+		if (ctx.models && ctx.modelCount > 0)
+			DrawModelSection(ctx.models, ctx.modelCount);
 
-		ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSizeConstraints(
-			ImVec2(kWindwoWidth, 0.0f),
-			ImVec2(kWindwoWidth, FLT_MAX));
-		ImGui::SetNextWindowBgAlpha(0.65f);
-
-		constexpr ImGuiWindowFlags flags =
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
-
-		if(ImGui::Begin("Scene Control [F3: Toggle]", nullptr, flags)){
-			DrawAnimationSection(ctx.animModel);
-
-			if (ctx.models && ctx.modelCount > 0) {
-				ImGui::Separator();
-				DrawModelSection(ctx.models, ctx.modelCount);
-			}
-
-			if (ctx.spotCtrl) {
-				ImGui::Separator();
-				DrawSpotLightSection(*ctx.spotCtrl);
-			}
-
-			if (ctx.reflBlur) {
-				ImGui::Separator();
-				DrawReflectionBlurSection(*ctx.reflBlur);
-			}
-
-			if(ctx.passScales){
-				ImGui::Separator();
-				DrawPassScaleSection(*ctx.passScales);
-			}
-
-			if(ctx.shaderTuning){
-				ImGui::Separator();
-				DrawShaderTuningSection(*ctx.shaderTuning);
-			}
-
-			if(ctx.shaderTuning && ctx.postProcess){
-				ImGui::Separator();
-				DrawEnvPostSection(*ctx.shaderTuning, *ctx.postProcess);
-			}
-		}
-		ImGui::End();
+		if (ctx.spotCtrl)
+			DrawSpotLightSection(*ctx.spotCtrl);
 	}
 
+	void SceneControlGUI::DrawShaderTab(const SceneControlContext& ctx){
+		if(!ctx.shaderTuning){
+			ImGui::TextDisabled("Shader tuning is not available.");
+			return;
+		}
+		DrawShaderTuningSection(*ctx.shaderTuning);
+	}
+
+	void SceneControlGUI::DrawPostProcessTab(const SceneControlContext& ctx){
+		if (ctx.passScales)
+			DrawPassScaleSection(*ctx.passScales);
+		
+		if (ctx.reflBlur)
+			DrawReflectionBlurSection(*ctx.reflBlur);
+
+		if (ctx.shaderTuning && ctx.postProcess)
+			DrawEnvPostSection(*ctx.shaderTuning, *ctx.postProcess);
+	}
+
+	// =========================================================================
+	//  Model / Anim タブ内セクション
+	// =========================================================================
 	void SceneControlGUI::DrawAnimationSection(Objects::ModelBase* animModel){
 		if (!ImGui::CollapsingHeader("Animation", ImGuiTreeNodeFlags_DefaultOpen)) return;
 
@@ -424,6 +409,9 @@ namespace Tools{
 		}
 	}
 
+	// =========================================================================
+	//  Shader タブ内セクション
+	// =========================================================================
 	void SceneControlGUI::DrawShaderTuningSection(ShaderTuningCB& tuning){
 		if (!ImGui::CollapsingHeader("Shader Tuning")) return;
 
@@ -636,6 +624,52 @@ namespace Tools{
 		ImGui::TreePop();
 	}
 
+	// =========================================================================
+	//  Post Process タブ内セクション
+	// =========================================================================
+	void SceneControlGUI::DrawPassScaleSection(PassScaleParams& scales) {
+		if (!ImGui::CollapsingHeader("Pass Resolution Scale")) return;
+
+		if (ImGui::Button("Reset##PassScales", ImVec2(70.0f, 0.0f))) {
+			scales = PassScaleParams{};
+		}
+
+		DrawScaleCombo("Volumetric Fog##Scales", scales.volFogDownScale, 4);
+		DrawScaleCombo("Reflection", scales.reflectionDownScale, 4);
+		DrawScaleCombo("Bloom", scales.bloomDownScale, 4);
+	}
+
+	void SceneControlGUI::DrawReflectionBlurSection(ReflectionBlurParams& reflBlur){
+		if (!ImGui::CollapsingHeader("Reflection Blur")) return;
+
+		ImGui::Checkbox("Enable Blur", &reflBlur.enabled);
+		ImGui::SameLine();
+		if(ImGui::Button("Reset##ReflBlur", ImVec2(70.0f, 0.0f))){
+			reflBlur = ReflectionBlurParams{};
+		}
+
+		ImGui::BeginDisabled(!reflBlur.enabled);
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Blur Scale", &reflBlur.blurScale, 0.0f, 3.0f, "%.2f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Max Radius", &reflBlur.maxRadiusPx, 0.0f, 48.0f, "%.1f px");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Normal Thresh", &reflBlur.normalThreshold, 0.50f, 0.995f, "%.3f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Depth Thresh", &reflBlur.depthThreshold, 0.005f, 0.25f, "%.3f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Roughness Scale", &reflBlur.roughnessScale, 0.5f, 10.0f, "%.2f");
+
+		ImGui::SetNextItemWidth(190.0f);
+		ImGui::SliderFloat("Roughness Sigma", &reflBlur.roughnessSigma, 0.01f, 0.50f, "%.3f");
+
+		ImGui::EndDisabled();
+	}
 
 	void SceneControlGUI::DrawEnvPostSection(ShaderTuningCB& tuning, PostProcessTuning& post) {
 		if (!ImGui::CollapsingHeader("Environment & Post Process")) return;
@@ -746,51 +780,4 @@ namespace Tools{
 		ImGui::PopStyleVar();
 	}
 
-	void SceneControlGUI::DrawReflectionBlurSection(ReflectionBlurParams& reflBlur){
-		if (!ImGui::CollapsingHeader("Reflection Blur")) return;
-
-		ImGui::Checkbox("Enable Blur", &reflBlur.enabled);
-		ImGui::SameLine();
-		if(ImGui::Button("Reset##ReflBlur", ImVec2(70.0f, 0.0f))){
-			reflBlur = ReflectionBlurParams{};
-		}
-
-		ImGui::BeginDisabled(!reflBlur.enabled);
-
-		ImGui::SetNextItemWidth(190.0f);
-		ImGui::SliderFloat("Blur Scale", &reflBlur.blurScale, 0.0f, 3.0f, "%.2f");
-
-		ImGui::SetNextItemWidth(190.0f);
-		ImGui::SliderFloat("Max Radius", &reflBlur.maxRadiusPx, 0.0f, 48.0f, "%.1f px");
-
-		ImGui::SetNextItemWidth(190.0f);
-		ImGui::SliderFloat("Normal Thresh", &reflBlur.normalThreshold, 0.50f, 0.995f, "%.3f");
-
-		ImGui::SetNextItemWidth(190.0f);
-		ImGui::SliderFloat("Depth Thresh", &reflBlur.depthThreshold, 0.005f, 0.25f, "%.3f");
-
-		ImGui::SetNextItemWidth(190.0f);
-		ImGui::SliderFloat("Roughness Scale", &reflBlur.roughnessScale, 0.5f, 10.0f, "%.2f");
-
-		ImGui::SetNextItemWidth(190.0f);
-		ImGui::SliderFloat("Roughness Sigma", &reflBlur.roughnessSigma, 0.01f, 0.50f, "%.3f");
-
-		ImGui::EndDisabled();
-	}
-
-	void SceneControlGUI::DrawPassScaleSection(PassScaleParams& scales){
-		if (!ImGui::CollapsingHeader("Pass Resolution Scale")) return;
-
-		if(ImGui::Button("Reset##PassScales", ImVec2(70.0f, 0.0f))){
-			scales = PassScaleParams{};
-		}
-
-		DrawScaleCombo("Volumetric Fog##Scales", scales.volFogDownScale, 4);
-		DrawScaleCombo("Reflection", scales.reflectionDownScale, 4);
-		DrawScaleCombo("Bloom", scales.bloomDownScale, 4);
-	}
-
-	void SceneControlGUI::Toggle() { m_visible = !m_visible; }
-	void SceneControlGUI::SetVisible(bool visible) { m_visible = visible; }
-	bool SceneControlGUI::IsVisible() const { return m_visible; }
 }

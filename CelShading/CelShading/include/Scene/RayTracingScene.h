@@ -208,7 +208,6 @@ private:
 	bool CreateRayCountBuffers();
 	void ReadbackRayStats(UINT currentIndex);
 
-	Tools::SceneControlGUI m_sceneGui;
 	Tools::ReflectionBlurParams m_reflBlurParams;
 	Tools::PassScaleParams m_passScales;
 	Tools::PassScaleParams m_appliedPassScales;
