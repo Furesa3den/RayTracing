@@ -236,7 +236,7 @@ bool RayTracingScene::Init()
 	// ── 2カメ表示用バッファの黒クリア & 背面スクリーン SRV 差し替え ──────────
 	{
 		// 1フレーム目の未定義データに寄るノイズ・ブルーム暴走を防ぐため黒で初期化
-		const auto texDesc = m_suCamDisplayBuffer->GetDesc();
+		const auto texDesc = m_subCamBuffers[1]->GetDesc();
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
 		UINT64 totalBytes = 0;
 		device->GetCopyableFootprints(&texDesc, 0, 1, 0, &footprint, nullptr, nullptr, &totalBytes);
@@ -255,12 +255,18 @@ bool RayTracingScene::Init()
 		zeroUpload->Unmap(0, nullptr);
 		
 		bool clearOk = g_Engine->ExecuteImmediate([&](ID3D12GraphicsCommandList4* cmd) {
-			CD3DX12_TEXTURE_COPY_LOCATION dst(m_suCamDisplayBuffer.Get(), 0);
+			D3D12_RESOURCE_BARRIER toCopyDst = CD3DX12_RESOURCE_BARRIER::Transition(
+				m_subCamBuffers[1].Get(),
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+				D3D12_RESOURCE_STATE_COPY_DEST);
+			cmd->ResourceBarrier(1, &toCopyDst);
+
+			CD3DX12_TEXTURE_COPY_LOCATION dst(m_subCamBuffers[1].Get(), 0);
 			CD3DX12_TEXTURE_COPY_LOCATION src(zeroUpload.Get(), footprint);
 			cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
 
 			D3D12_RESOURCE_BARRIER toSrv = CD3DX12_RESOURCE_BARRIER::Transition(
-				m_suCamDisplayBuffer.Get(),
+				m_subCamBuffers[1].Get(),
 				D3D12_RESOURCE_STATE_COPY_DEST,
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 			cmd->ResourceBarrier(1, &toSrv);
@@ -272,7 +278,7 @@ bool RayTracingScene::Init()
 		{
 			const UINT g = m_meshBase[1] + kSubCamMonitorMeshIndex;
 			const UINT texSlot = SLOT_TEX_BEGIN + g * SLOT_PER_MESH;
-			RegisterTexSRV(texSlot, m_suCamDisplayBuffer.Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+			RegisterTexSRV(texSlot, m_subCamBuffers[1].Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
 		}
 	}
 
@@ -730,23 +736,12 @@ bool RayTracingScene::CreateOutputBuffer()
 		m_bloomBufferB, "ブルームバッファB")) return false;
 
 	if (!CreateTex2DUAV(DXGI_FORMAT_R8G8B8A8_UNORM, kSubCamWidth, kSubCamHeight,
-		m_subCamWriteBuffer, "2カメ書き込みバッファ")) return false;
-	
-	{
-		auto heapProp = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-		auto desc = CD3DX12_RESOURCE_DESC::Tex2D(
-			DXGI_FORMAT_R8G8B8A8_UNORM, kSubCamWidth, kSubCamHeight,
-			1, 1, 1, 0, D3D12_RESOURCE_FLAG_NONE);
-		HRESULT hr = g_Engine->Device()->CreateCommittedResource(
-			&heapProp, D3D12_HEAP_FLAG_NONE, &desc,
-			D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-			IID_PPV_ARGS(m_suCamDisplayBuffer.GetAddressOf()));
-		if(FAILED(hr)){
-			DebugLog("2カメ表示バッファの生成に失敗\n");
-			return false;
-		}
-	}
+		m_subCamBuffers[0], "2カメバッファ 0")) return false;
 
+	if (!CreateTex2DUAV(DXGI_FORMAT_R8G8B8A8_UNORM, kSubCamWidth, kSubCamHeight,
+		m_subCamBuffers[1], "2カメバッファ 1")) return false;
+	
+	m_subCamWriteIndex = 0;
 	m_appliedPassScales = m_passScales;
 
 	return true;
@@ -797,7 +792,10 @@ bool RayTracingScene::CreateDxrDescriptorHeap()
 	};
 
 	// DXR Pass 0・1・2用
-	RegisterTexUAV(SLOT_SUBCAM_UAV, m_subCamWriteBuffer.Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+	RegisterTexUAV(SLOT_SUBCAM_UAV_0, m_subCamBuffers[0].Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+	RegisterTexUAV(SLOT_SUBCAM_UAV_1, m_subCamBuffers[1].Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+	RegisterTexSRV(SLOT_SUBCAM_SRV_0, m_subCamBuffers[0].Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
+	RegisterTexSRV(SLOT_SUBCAM_SRV_1, m_subCamBuffers[1].Get(), DXGI_FORMAT_R8G8B8A8_UNORM);
 	registerTexUAV(SLOT_HDR_UAV, m_hdrBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
 	registerTexUAV(SLOT_HITDIST_UAV, m_hitDistBuffer.Get(), DXGI_FORMAT_R32_FLOAT);
 	registerTexUAV(SLOT_VOLFOG_UAV, m_volFogBuffer.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT);
@@ -920,51 +918,45 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	//  Pass 0: 2カメ低解像度レイトレーシング (RayGen_SubCamera)
 	//          m_subCamWriteBuffer (u0) → m_subCamDisplayBuffer (モニターSRV)
 	// =========================================================================
-	if(m_shouldRenderSubCam && m_subCamera && m_subCamWriteBuffer && m_suCamDisplayBuffer){
+	if(m_shouldRenderSubCam && m_subCamera && m_subCamBuffers[0] && m_subCamBuffers[0]){
+		const UINT writeIdx = m_subCamWriteIndex;
+		const UINT readIdx = 1u - writeIdx;
+		
 		cmd->SetComputeRootSignature(m_pipeline.GetGlobalRootSignature());
 		cmd->SetPipelineState1(m_pipeline.GetStateObject());
 
-		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_SUBCAM_UAV));
+		cmd->SetComputeRootDescriptorTable(0, getGpuHandle(SLOT_SUBCAM_UAV_0 + writeIdx));
 		cmd->SetComputeRootDescriptorTable(1, getGpuHandle(SLOT_TLAS_SRV));
 		cmd->SetComputeRootConstantBufferView(2, m_subRayTracingCB[currentIndex]->GetAddress());
 		cmd->SetComputeRootConstantBufferView(3, m_shaderTuningCB[currentIndex]->GetAddress());
 		cmd->SetComputeRootShaderResourceView(4, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
-		cmd->SetComputeRootUnorderedAccessView(5, m_rayCountBuffer[RAY_CAM_SUB]->GetGPUVirtualAddress());
+		cmd->SetComputeRootDescriptorTable(5, getGpuHandle(SLOT_SUBCAM_SRV_0 + readIdx));
+		cmd->SetComputeRootUnorderedAccessView(6, m_rayCountBuffer[RAY_CAM_SUB]->GetGPUVirtualAddress());
 
 		D3D12_DISPATCH_RAYS_DESC subCamDesc =
 			m_pipeline.MakeDispatchRaysDesc(kSubCamWidth, kSubCamHeight, 2);
 		cmd->DispatchRays(&subCamDesc);
 
-		D3D12_RESOURCE_BARRIER beforeCopy[] = {
+		D3D12_RESOURCE_BARRIER swapBarriers[] = {
 			CD3DX12_RESOURCE_BARRIER::Transition(
-				m_subCamWriteBuffer.Get(),
+				m_subCamBuffers[writeIdx].Get(),
 				D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-				D3D12_RESOURCE_STATE_COPY_SOURCE),
-			CD3DX12_RESOURCE_BARRIER::Transition(
-				m_suCamDisplayBuffer.Get(),
-				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-				D3D12_RESOURCE_STATE_COPY_DEST),
-		};
-		cmd->ResourceBarrier(_countof(beforeCopy), beforeCopy);
-
-		cmd->CopyResource(m_suCamDisplayBuffer.Get(), m_subCamWriteBuffer.Get());
-
-		D3D12_RESOURCE_BARRIER afterCopy[] = {
-			CD3DX12_RESOURCE_BARRIER::Transition(
-				m_subCamWriteBuffer.Get(),
-				D3D12_RESOURCE_STATE_COPY_SOURCE,
-				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
-			CD3DX12_RESOURCE_BARRIER::Transition(
-				m_suCamDisplayBuffer.Get(),
-				D3D12_RESOURCE_STATE_COPY_DEST,
 				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+			CD3DX12_RESOURCE_BARRIER::Transition(
+				m_subCamBuffers[readIdx].Get(),
+				D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+				D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
 		};
-		cmd->ResourceBarrier(_countof(afterCopy), afterCopy);
+		cmd->ResourceBarrier(_countof(swapBarriers), swapBarriers);
+
+		m_subCamWriteIndex = readIdx;
 	}
 
 	// =========================================================================
 	//  Pass 1: フル解像度HDRレイトレーシング (RayGen)
 	// =========================================================================
+	const UINT subCamDisplayIdx = 1u - m_subCamWriteIndex;
+
 	cmd->SetComputeRootSignature(m_pipeline.GetGlobalRootSignature());
 	cmd->SetPipelineState1(m_pipeline.GetStateObject());
 
@@ -973,7 +965,8 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	cmd->SetComputeRootConstantBufferView(2, m_rayTracingCB[currentIndex]->GetAddress());
 	cmd->SetComputeRootConstantBufferView(3, m_shaderTuningCB[currentIndex]->GetAddress());
 	cmd->SetComputeRootShaderResourceView(4, m_materialBuffer[currentIndex]->GetGPUVirtualAddress());
-	cmd->SetComputeRootUnorderedAccessView(5, m_rayCountBuffer[RAY_CAM_MAIN]->GetGPUVirtualAddress());
+	cmd->SetComputeRootDescriptorTable(5, getGpuHandle(SLOT_SUBCAM_SRV_0 + subCamDisplayIdx));
+	cmd->SetComputeRootUnorderedAccessView(6, m_rayCountBuffer[RAY_CAM_MAIN]->GetGPUVirtualAddress());
 
 	D3D12_DISPATCH_RAYS_DESC primaryDesc =
 		m_pipeline.MakeDispatchRaysDesc(WINDOW_WIDTH, WINDOW_HEIGHT, 0);

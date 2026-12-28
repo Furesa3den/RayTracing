@@ -61,9 +61,10 @@ bool RayTracingPipeline::CreateRootSignature()
 	//   2: Root CBV (b0)					カメラ / ライト定数
 	//   3: ShaderTuningCB (b1)             シェーダー変数
 	//   4: Root SRV (t2)                   マテリアル配列(StructuredBuffer)
-	//   5: Root UAV (u5)                   レイ本数カウンタ
+	//   5: DescripterTable → SRV (t3)     2カメ表示用テクスチャ(Ping-Pong)
+	//   6: Root UAV (u5)                   レイ本数カウンタ
 	{
-		CD3DX12_ROOT_PARAMETER params[6] = {};
+		CD3DX12_ROOT_PARAMETER params[7] = {};
 
 		CD3DX12_DESCRIPTOR_RANGE uavRange(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 5, 0);
 		params[0].InitAsDescriptorTable(1, &uavRange);
@@ -74,7 +75,11 @@ bool RayTracingPipeline::CreateRootSignature()
 		params[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_ALL);
 		params[3].InitAsConstantBufferView(1, 0, D3D12_SHADER_VISIBILITY_ALL);
 		params[4].InitAsShaderResourceView(2, 0);
-		params[5].InitAsUnorderedAccessView(5, 0);
+		
+		CD3DX12_DESCRIPTOR_RANGE subCamSrvRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 3);
+		params[5].InitAsDescriptorTable(1, &subCamSrvRange);
+
+		params[6].InitAsUnorderedAccessView(5, 0);
 
 		D3D12_ROOT_SIGNATURE_DESC desc = {};
 		desc.NumParameters = _countof(params);

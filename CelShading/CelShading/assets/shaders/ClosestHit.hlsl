@@ -45,12 +45,13 @@ struct Vertex
 
 // ── ローカルルートシグネチャ（メッシュごとに異なる） ────────────────────────
 // 連続した3ディスクリプタ: t1=テクスチャ, t2=頂点バッファ, t3=インデックスバッファ
-RaytracingAccelerationStructure g_Scene     : register(t0);
-StructuredBuffer<MaterialParam> g_Materials : register(t2);
-Texture2D                     g_DiffuseTex : register(t1, space1);
-StructuredBuffer<Vertex>      g_Vertices   : register(t2, space1);
-ByteAddressBuffer             g_Indices    : register(t3, space1);
-SamplerState                  g_Sampler    : register(s0, space1);
+RaytracingAccelerationStructure g_Scene      : register(t0);
+StructuredBuffer<MaterialParam> g_Materials  : register(t2);
+Texture2D                       g_SubCamTex  : register(t3);
+Texture2D                       g_DiffuseTex : register(t1, space1);
+StructuredBuffer<Vertex>        g_Vertices   : register(t2, space1);
+ByteAddressBuffer               g_Indices    : register(t3, space1);
+SamplerState                    g_Sampler    : register(s0, space1);
 
 cbuffer MaterialIndexCB : register(b0, space1)
 {
@@ -517,28 +518,51 @@ void ClosestHit_Monitor(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {
     // 2カメ表示先モニターが直接または反射経由で参照されたことを記録
-    if (InstanceID() == SUBCAM_MONITOR_INSTANCE_ID)
+    const bool isSubCamMonitor = InstanceID() == SUBCAM_MONITOR_INSTANCE_ID;
+    if (isSubCamMonitor)
     {
         CountRay(RAY_STAT_SUBCAM_MONITOR_HIT);
     }
     
     HitSurface hit;
-    if (!BeginPrimaryHit(attr, payload, hit, true, false)) return;
+    if (!BeginPrimaryHit(attr, payload, hit, true, false))
+    {
+        // 2次反射レイで背面モニターに当たった場合も2カメ映像の色を使う
+        if(isSubCamMonitor && payload.Depth > 0u)
+        {
+            float3 subAlbedo =
+                SRGBToLinear(g_SubCamTex.SampleLevel(g_Sampler, hit.UV, 0.0f).rgb);
+            float3 reflColor = subAlbedo * (g_AmbientColor + GetCurrentMaterial().emissive);
+            FinalizeHitPayload(reflColor, hit.WorldPos, payload);
+        }
+        return;
+    }
     
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface = MakeSurfaceInfo(hit);
     
     uint texW, texH;
-    g_DiffuseTex.GetDimensions(texW, texH);
+    if(isSubCamMonitor)
+    {
+        g_SubCamTex.GetDimensions(texW, texH);
+        surface.Albedo = SRGBToLinear(g_SubCamTex.SampleLevel(g_Sampler, hit.UV, 0.0f).rgb);
+    }
+    else
+    {
+        g_DiffuseTex.GetDimensions(texW, texH);
+    }
     float2 texSize = float2(texW, texH);
+    
     // 1．LED 1粒の中を単色に揃える(セル中心UV+セル幅ミップでサンプリング)
     float ledFade = ComputeMonitorLedFade(hit.Lod);
     float3 monitorAlbedo = surface.Albedo;
     if (ledFade > 0.0f)
     {
         float2 cellUV = ComputeMonitorLedCellUV(hit.UV, texSize);
-        float cellLod = ComputeMonitorLedCellLod(hit.Lod);
-        float3 cellColor = SRGBToLinear(g_DiffuseTex.SampleLevel(g_Sampler, cellUV, cellLod).rgb);
+        float cellLod = isSubCamMonitor ? 0.0f : ComputeMonitorLedCellLod(hit.Lod);
+        float3 cellColor = isSubCamMonitor
+            ? SRGBToLinear(g_SubCamTex.SampleLevel(g_Sampler, cellUV, 0.0f).rgb)
+            : SRGBToLinear(g_DiffuseTex.SampleLevel(g_Sampler, cellUV, cellLod).rgb);
        
     	// ドットが見えている間(ledFade>=0.25)は100%単色、遠景で消えきる直前だけ元色へ戻す
         float snapBlend = ComputeMonitorLedSnapBlend(ledFade);
@@ -546,7 +570,7 @@ void ClosestHit_Monitor(inout RayPayload payload,
     }
     
     // 2．LEDドットを乗算して発光
-    float monitorMask = EvaluateMonitorMask(hit.UV, hit.Lod, float2(texW, texH), g_Time);
+    float monitorMask = EvaluateMonitorMask(hit.UV, hit.Lod, texSize, g_Time);
     float3 finalColor = monitorAlbedo * (g_AmbientColor + surface.Material.emissive * monitorMask);
 
     // 3．カバーガラス表面の映り込み

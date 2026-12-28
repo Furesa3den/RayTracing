@@ -137,6 +137,8 @@ void RayGen_VolFog()
     g_VolFog[fogIndex] = float4(volLight, hitDist);
 }
 
+static const float SUBCAM_RAY_TMAX = 3000.0f;
+
 float3 ACESFilm_SubCam(float3 x)
 {
     const float a = 2.51f;
@@ -175,12 +177,12 @@ void RayGen_SubCamera()
     ray.Origin = rayOriginWorld;
     ray.Direction = rayDirection;
     ray.TMin = RAY_TMIN;
-    ray.TMax = RAY_TMAX;
+    ray.TMax = SUBCAM_RAY_TMAX;
     
     RayPayload payload;
     payload.Color = float4(0.0f, 0.0f, 0.0f, 1.0f);
     payload.Depth = 0u;
-    payload.HitDistance = RAY_TMAX;
+    payload.HitDistance = SUBCAM_RAY_TMAX;
     payload.ReflectionColor = 0.0f.xxx;
     payload.ReflectionDistance = -1.0f;
     payload.SurfaceNormal = 0.0f.xxx;
