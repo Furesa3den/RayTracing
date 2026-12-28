@@ -66,8 +66,7 @@ private:
 	static constexpr UINT kSubCamWidth = 819;
 	static constexpr UINT kSubCamHeight = 579;
 	static constexpr UINT kSubCamMonitorMeshIndex = 2;
-	static constexpr UINT kSubCamUpdateInterval = 2;
-	static constexpr float kSubCamHz = 1.0f / 30.0f;
+	static constexpr float kSubCamHz = 1.0f / 30.0f; // モニターのリフレッシュレート
 	float m_subCamReflashCt = 0.0f;
 	bool m_subCamNeedInitialRender = true;
 	bool m_shouldRenderSubCam = false;
@@ -75,6 +74,7 @@ private:
 	Objects::Camera* m_subCamera = nullptr;
 	ComPtr<ID3D12Resource> m_subCamWriteBuffer;
 	ComPtr<ID3D12Resource> m_suCamDisplayBuffer;
+	bool m_subCamMonitorVisible = true; // 起動直後は可視扱いで初回描画する
 
 	// ── ライト ─────────────────────────────────────────────────
 	static constexpr UINT kSpotLightCount = 5u;
@@ -195,7 +195,7 @@ private:
 		RAY_CAM_COUNT
 	};
 	
-	static constexpr UINT kRayStatCount = 4;
+	static constexpr UINT kRayStatCount = 5;
 	ComPtr<ID3D12Resource> m_rayCountBuffer[RAY_CAM_COUNT];
 	ComPtr<ID3D12Resource> m_rayCountZeroUpload;
 	ComPtr<ID3D12Resource> m_rayCountReadback[Engine::FRAME_BUFFER_COUNT][RAY_CAM_COUNT];

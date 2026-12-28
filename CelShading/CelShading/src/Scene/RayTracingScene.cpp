@@ -426,10 +426,23 @@ void RayTracingScene::Update()
 	m_subCamReflashCt += deltaTime;
 	m_shouldRenderSubCam = false;
 	if (m_subCamera && m_subRayTracingCB[currentIndex]) {
-		if (m_subCamReflashCt > kSubCamHz)
+		if (m_subCamNeedInitialRender)
 		{
 			m_shouldRenderSubCam = true;
+			m_subCamNeedInitialRender = false;
 			m_subCamReflashCt = 0.0f;
+		}
+		else if(m_subCamMonitorVisible)
+		{
+			if (m_subCamReflashCt > kSubCamHz)
+			{
+				m_shouldRenderSubCam = true;
+				m_subCamReflashCt = 0.0f;
+			}
+		}
+		else
+		{
+			m_subCamReflashCt = 9999.9f;
 		}
 
 		if (m_shouldRenderSubCam) {
@@ -1474,6 +1487,9 @@ void RayTracingScene::ReadbackRayStats(UINT currentIndex)
 		stats.shadow += cam.shadow;
 		stats.volFog += cam.volFog;
 
+		const uint32_t* mainCounts = m_mappedRayCountReadback[currentIndex][RAY_CAM_MAIN];
+		if (mainCounts)
+			m_subCamMonitorVisible = (mainCounts[4] > 0u);
 	}
 	stats.valid = true;
 	g_Engine->SetRayStats(stats);

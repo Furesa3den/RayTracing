@@ -516,6 +516,12 @@ void ClosestHit_Cloth(inout RayPayload payload,
 void ClosestHit_Monitor(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {
+    // 2カメ表示先モニターが直接または反射経由で参照されたことを記録
+    if (InstanceID() == SUBCAM_MONITOR_INSTANCE_ID)
+    {
+        CountRay(RAY_STAT_SUBCAM_MONITOR_HIT);
+    }
+    
     HitSurface hit;
     if (!BeginPrimaryHit(attr, payload, hit, true, false)) return;
     
