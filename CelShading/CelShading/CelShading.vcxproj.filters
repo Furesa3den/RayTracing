@@ -254,6 +254,9 @@
     <ClInclude Include="include\Core\Tools\SceneControlGUI.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="include\Graphics\ShaderTuning.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CelShading.rc">
@@ -281,5 +284,6 @@
     <None Include="assets\shaders\ReflectionBlur.hlsli" />
     <None Include="assets\shaders\ReflectionBlurHCS.hlsl" />
     <None Include="assets\shaders\ReflectionBlurVCS.hlsl" />
+    <None Include="assets\shaders\ShaderTuning.hlsli" />
   </ItemGroup>
 </Project>

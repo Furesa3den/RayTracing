@@ -262,6 +262,21 @@ namespace Tools {
 				ImGui::Text("Reflect      : %u", m_rayStats.reflect);
 				ImGui::Text("Shadow       : %u", m_rayStats.shadow);
 				ImGui::Text("VolFog       : %u", m_rayStats.volFog);
+
+				constexpr const char* kCamNames[RayStats::kCameraCount] = { "Main", "Sub" };
+				for (size_t c = 0; c < RayStats::kCameraCount; ++c)
+				{
+					if (ImGui::TreeNode(reinterpret_cast<void*>(c), "Camera %s", kCamNames[c])) {
+						const auto& cam = m_rayStats.cameras[c];
+						ImGui::Text("Total   : %u", cam.Total());
+						ImGui::Text(" Primary: %u", cam.primary);
+						ImGui::Text(" Reflect: %u", cam.reflect);
+						ImGui::Text(" Shadow : %u", cam.shadow);
+						ImGui::Text(" VolFog : %u", cam.volFog);
+
+						ImGui::TreePop();
+					}
+				}
 			}
 
 			ImGui::Separator();

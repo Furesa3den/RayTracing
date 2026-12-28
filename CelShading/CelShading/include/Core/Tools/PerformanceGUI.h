@@ -16,11 +16,26 @@ namespace Tools{
 	class PerformanceGUI
 	{
 	public:
+		struct CameraRayStats
+		{
+			uint32_t primary = 0;
+			uint32_t reflect = 0;
+			uint32_t shadow = 0;
+			uint32_t volFog = 0;
+
+			uint32_t Total() const { return primary + reflect + shadow + volFog; }
+		};
+
 		struct RayStats {
 			uint32_t primary = 0; // プライマリレイ
 			uint32_t reflect = 0; // 鏡面反射レイ
 			uint32_t shadow  = 0; // ライティング用シャドウレイ
 			uint32_t volFog  = 0; // ボリュームフォグ用シャドウレイ
+
+			// カメラ別内訳
+			static constexpr size_t kCameraCount = 2;
+			CameraRayStats cameras[kCameraCount] = {};
+
 			bool valid = false;
 		};
 

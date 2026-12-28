@@ -5,38 +5,8 @@
 #include "Hair.hlsli"
 
 // ── ライティング用定数 ─────────────────────────────────────────────────────
-static const float SHADOW_NORMAL_BIAS    = 0.050f; // シャドウアクネ防止の法線方向オフセット
-static const float SPEC_SHININESS_MIN    = 4.0f; // 最も粗い面の光沢指数
-static const float SPEC_SHININES_MAX     = 128.0f; // 最も滑らかな面の光沢指数
-static const float BLINN_NORM_FACTOR     = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
-static const float LIGHT_MIN_ATTEN       = 0.005f; // これ未満の減衰率ではシャドウレイとシェーディングを省略
-
-// ── 肌ライティング用定数（Linear 空間前提） ────────────────────────────────
-static const float3 SKIN_SHADOW_TINT = float3(0.24f, 0.13f, 0.10f); // 影側に残す暖色透過光
-static const float3 SKIN_SSS_COLOR = float3(1.00f, 0.36f, 0.22f); // 明暗境界の皮下散乱色
-static const float SKIN_SSS_STRENGTH = 0.85f; // 皮下散乱の強さ
-static const float SKIN_SSS_SHADOW_KEEP = 0.35f; // 遮蔽影側での皮下散乱残存率
-static const float SKIN_LIGHT_COLOR_BLEND = 0.65f; // ライト色の反映率(1.0で物理そのまま)
-
-// ── 目ライティング用定数 ─────────────────────────────────────────────────────
-static const float EYE_LIGHT_COLOR_BLEND = 0.15f; // ライトカラーのブレンド率
-static const float EYE_DIFFUSE_WRAP      = 0.50f; // 顔の向きによる減衰の柔らかさ
-static const float EYE_LIGHT_SCALE       = 0.75f; // 周囲の歯だと馴染ませるための明るさ倍率
-// 上まぶたのグラデーション影
-static const float EYE_LID_SHADOW_START  = 0.05f; // 影が始まる上向き度合い
-static const float EYE_LID_SHADOW_END    = 0.55f; // 影が最も濃くなる上向き度合い
-static const float3 EYE_LID_SHADOW_TINT  = float3(0.231f, 0.266f, 0.468f); // 最暗部の乗算色
-// スポットライト連動キャッチライト
-static const float EYE_CATCHLIGHT_EXPONENT  = 140.0f; // 光点の鋭さ(大きいほど小さく丸い点になる)
-static const float EYE_CATCHLIGHT_EDGE_MIN  = 0.35f; // セル調エッジの開始しきい値
-static const float EYE_CATCHLIGHT_EDGE_MAX  = 0.65f; // セル調エッジの終了しきい値
-static const float EYE_CATCHLIGHT_STRENGTH  = 0.70f; // キャッチライトの強さ
-static const float EYE_CATCHLIGHT_COLOR_MIX = 0.25f; // ライト色を混ぜる割合(0.0: 純白)
-static const float EYE_CATCHLIGHT_LID_ATTEN = 0.50f; // 上まぶたの影領域でキャッチライトを抑える最低割合
-static const float EYE_CATCHLIGHT_MAX_LUM   = 0.90f; // ブルーム暴走を防ぐキャッチライト輝度上限
-
-// ── 服ライティング用定数（Linear 空間前提） ────────────────────────────────
-static const float CLOTH_SHADOW_BOUNCE = 0.12f; // 遮蔽影側に残すわずかな間接・透過光
+static const float BLINN_NORM_FACTOR = 8.0f; // Blinn-Phongエネルギー正規化係数(n+8/(8π))
+static const float LIGHT_MIN_ATTEN   = 0.005f; // これ未満の減衰率ではシャドウレイとシェーディングを省略
 
 // シェーディングに必要なヒット地点の表面情報
 struct SurfaceInfo
@@ -70,7 +40,7 @@ bool TraceShadowRay(
 	float maxDistance)
 {
     float NdotL = saturate(dot(normal, direction));
-    float bias = lerp(SHADOW_NORMAL_BIAS * 2.5f, SHADOW_NORMAL_BIAS, NdotL);
+    float bias = lerp(g_Common.ShadowNormalBias * 2.5f, g_Common.ShadowNormalBias, NdotL);
     
     RayDesc shadowRay;
     // 自己交差(シャドウアクネ)を防ぐため法線方向にわずかにずらす
@@ -182,14 +152,13 @@ float3 EvaluateReflectionSpotLight(SurfaceInfo surface, SpotLight light)
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
-        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float shininess = lerp(g_Common.SpecShininessMin, g_Common.SpecShininessMax, smoothness * smoothness);
         float3 specColor = lerp(1.0f.xxx, surface.Albedo, surface.Material.metallic);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
         specular = specColor * pow(max(NdotH, POW_MIN_EPSILON), shininess)
                 * specNorm * smoothness * surface.Material.specularScale * rawNdotL;
     }
     return (diffuse + specular) * light.Color * (light.Intensity * s.Atten);
-
 }
 
 //――――――――――――――――――――――――――――――――――
@@ -247,10 +216,10 @@ float3 EvaluateSpotLight(
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
-        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float shininess = lerp(g_Common.SpecShininessMin, g_Common.SpecShininessMax, smoothness * smoothness);
         float3 specColor = lerp(1.0f.xxx, surface.Albedo, surface.Material.metallic);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
-        specular = specColor * pow(NdotH, shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL;
+        specular = specColor * pow(max(NdotH, POW_MIN_EPSILON), shininess) * specNorm * smoothness * surface.Material.specularScale * rawNdotL;
     }
     
     return (diffuse + specular) * light.Color * (light.Intensity * s.Atten);
@@ -278,16 +247,16 @@ float3 EvaluateSpotLight_Skin(
         && TraceShadowRay(scene, surface.WorldPos, surface.GeoNormal, s.L, s.Distance);
     
     // 影側は赤みを残した暖色ティントにして青紫・土気色へ沈みを防ぐ
-    float3 shadowTint = occluded ? SKIN_SHADOW_TINT : 1.0f.xxx;
+    float3 shadowTint = occluded ? g_Skin.ShadowTint : 1.0f.xxx;
         
     // 柔らかい拡散 + 明暗境界(ターミネーター)の簡易皮下散乱(SSS)
     float directNdotL = ComputeSoftDiffuse(rawNdotL, wrap * 0.5f);
     float wrappedNdotL = ComputeWrapDiffuse(rawNdotL, wrap);
     float sssBand = saturate(wrappedNdotL - saturate(rawNdotL));
-    float sssShadow = occluded ? SKIN_SSS_SHADOW_KEEP : 1.0f;
+    float sssShadow = occluded ? g_Skin.SssShadowKeep : 1.0f;
     
     float3 diffuse = surface.Albedo * (
-        directNdotL * shadowTint + SKIN_SSS_COLOR * (sssBand * SKIN_SSS_STRENGTH * sssShadow)
+        directNdotL * shadowTint + g_Skin.SssColor * (sssBand * g_Skin.SssStrength * sssShadow)
     );
     
     // 控え目な鏡面ハイライト(遮蔽されていない日向側のみ)
@@ -297,7 +266,7 @@ float3 EvaluateSpotLight_Skin(
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
-        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float shininess = lerp(g_Common.SpecShininessMin, g_Common.SpecShininessMax, smoothness * smoothness);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
         specular = (pow(max(NdotH, POW_MIN_EPSILON), shininess)
             * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;
@@ -306,7 +275,7 @@ float3 EvaluateSpotLight_Skin(
     
     // 強いカラーライト下でも肌の血色が極端に崩れないよう再度をやや馴染ませる
     float lightLuma = ComputeLuminance(light.Color);
-    float3 skinLightColor = lerp(lightLuma.xxx, light.Color, SKIN_LIGHT_COLOR_BLEND);
+    float3 skinLightColor = lerp(lightLuma.xxx, light.Color, g_Skin.LightColorBlend);
     
     return (diffuse + specular) * skinLightColor * (light.Intensity * s.Atten);
 }
@@ -355,7 +324,7 @@ float3 EvaluateSpotLight_Hair(
         surface.Normal, surface.ViewDir, s.L, surface.Albedo, softNdotL, surface.Material);
     
     // 拡散反射がすでに明るい部分ではハイライトを控えめにして白飛びを防ぐ
-    float3 specHeadroom = 1.0f - saturate(diffuse) * HAIR_SPEC_DIFFUSE_SUPPRESS;
+    float3 specHeadroom = 1.0f - saturate(diffuse) * g_Hair.SpecDiffuseSuppress;
         
     return (diffuse + specular * specHeadroom + rim) * light.Color * (light.Intensity * s.Atten);
 }
@@ -365,10 +334,10 @@ float3 ComputeEyeLidShadow(float3 normal, float3 upDir, out float outLidMask)
 {
     // 法線が上を向くほど(目の上部ほど)値が大きくなる
     float upDot = -dot(normal, upDir);
-    outLidMask = smoothstep(EYE_LID_SHADOW_START, EYE_LID_SHADOW_END, upDot);
+    outLidMask = smoothstep(g_Eye.LidShadowStart, g_Eye.LidShadowEnd, upDot);
     
     // 影が濃い部分ほど EYE_LID_SHADOW_TINT へ滑らかに寄せる
-    return lerp(1.0f.xxx, EYE_LID_SHADOW_TINT, outLidMask);
+    return lerp(1.0f.xxx, g_Eye.LidShadowTint, outLidMask);
 
 }
 
@@ -386,12 +355,12 @@ float3 EvaluateSpotLight_Eye(
         return 0.0f.xxx;
     
     float lightLuma = ComputeLuminance(light.Color);
-    float3 eyeLightColor = lerp(lightLuma.xxx, light.Color, EYE_LIGHT_COLOR_BLEND);
+    float3 eyeLightColor = lerp(lightLuma.xxx, light.Color, g_Eye.LightColorBlend);
     
     float rawNdotL = dot(surface.Normal, s.L);
-    float wrapNdotL = ComputeWrapDiffuse(rawNdotL, EYE_DIFFUSE_WRAP);
+    float wrapNdotL = ComputeWrapDiffuse(rawNdotL, g_Eye.DiffuseWrap);
     float3 diffuse = surface.Albedo * eyeLightColor * lidTint
-                   * (light.Intensity * s.Atten * wrapNdotL * EYE_LIGHT_SCALE);
+                   * (light.Intensity * s.Atten * wrapNdotL * g_Eye.LightScale);
     
     // スポットライト連動キャッチライト
     float3 catchlight = 0.0f.xxx;
@@ -400,15 +369,15 @@ float3 EvaluateSpotLight_Eye(
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         
-        float spec = pow(max(NdotH, POW_MIN_EPSILON), EYE_CATCHLIGHT_EXPONENT);
-        spec = smoothstep(EYE_CATCHLIGHT_EDGE_MIN, EYE_CATCHLIGHT_EDGE_MAX, spec);
+        float spec = pow(max(NdotH, POW_MIN_EPSILON), g_Eye.CatchlightExponent);
+        spec = smoothstep(g_Eye.CatchlightEdgeMin, g_Eye.CatchlightEdgeMax, spec);
         
         // 上まぶたの奥では少しだけ弱めつつ、瞳の上でもキラッと残す
-        float lidKeep = lerp(1.0f, EYE_CATCHLIGHT_LID_ATTEN, lidMask);
+        float lidKeep = lerp(1.0f, g_Eye.CatchlightLidAtten, lidMask);
         
         // 複数ライトが重なっても白飛び・過剰ブルームしないよう強度を制御
-        float catchWeight = min(light.Intensity * s.Atten * EYE_CATCHLIGHT_STRENGTH * lidKeep, EYE_CATCHLIGHT_MAX_LUM);
-        float3 catchColor = lerp(1.0f.xxx, light.Color, EYE_CATCHLIGHT_COLOR_MIX);
+        float catchWeight = min(light.Intensity * s.Atten * g_Eye.CatchlightStrength * lidKeep, g_Eye.CatchlightMaxLum);
+        float3 catchColor = lerp(1.0f.xxx, light.Color, g_Eye.CatchlightColorMix);
         catchlight = catchColor * (spec * catchWeight);
     }
     
@@ -437,7 +406,7 @@ float3 EvaluateSpotLight_Cloth(
     if (occluded && clothLift <= 0.0f) return 0.0f.xxx;
     
     // 影側にも布の透過・バウンス光をわずかに残す(wrap == 0なら0)
-    float shadowFactor = occluded ? (CLOTH_SHADOW_BOUNCE * clothLift) : 1.0f;
+    float shadowFactor = occluded ? (g_Cloth.ShadowBounce * clothLift) : 1.0f;
     
     // Oren-Nayarのマットな陰影をベースにwrapに応じてSoftDiffuseへ寄せて明るさを補う
     float softNdotL = ComputeSoftDiffuse(rawNdotL, surface.Material.wrap);
@@ -453,7 +422,7 @@ float3 EvaluateSpotLight_Cloth(
         float3 H = normalize(s.L + surface.ViewDir);
         float NdotH = max(dot(surface.Normal, H), 0.0f);
         float smoothness = 1.0f - surface.Material.roughness;
-        float shininess = lerp(SPEC_SHININESS_MIN, SPEC_SHININES_MAX, smoothness * smoothness);
+        float shininess = lerp(g_Common.SpecShininessMin, g_Common.SpecShininessMax, smoothness * smoothness);
         float specNorm = (shininess + BLINN_NORM_FACTOR) / (BLINN_NORM_FACTOR * PI);
         specular = (pow(max(NdotH, POW_MIN_EPSILON), shininess)
             * specNorm * smoothness * surface.Material.specularScale * rawNdotL).xxx;

@@ -25,8 +25,6 @@ static const uint MISS_INDEX_PRIMARY  = 0u; // 通常レイ用Missシェーダ�
 static const uint MISS_INDEX_SHADOW   = 1u; // シャドウレイ用Missシェーダー番号
 
 // PBR / ライティング共通定数
-static const float3 DIELECTRIC_F0  = 0.04f.xxx; // 非金属の正面フレネル反射率
-static const float FRESNEL_POWER   = 5.0f; // Schlickフレネル近似の指数
 static const uint SPOT_LIGHT_COUNT = 5u; // シーン内のスポットライト数
 
 // ── レイ本数計測用カウンタ（Root UAV: u3） ────────────────────────────────
@@ -34,10 +32,15 @@ static const uint SPOT_LIGHT_COUNT = 5u; // シーン内のスポットライト
 #define ENABLE_RAY_STATS 1
 #endif
 
-static const uint RAY_STAT_PRIMARY = 0u; // プライマリレイ
-static const uint RAY_STAT_REFLECT = 1u; // 鏡面反射レイ
-static const uint RAY_STAT_SHADOW  = 2u; // ライティング用シャドウレイ
-static const uint RAY_STAT_VOLFOG  = 3u; // ボリュームフォグ用シャドウレイ
+static const uint RAY_STAT_PRIMARY            = 0u; // プライマリレイ
+static const uint RAY_STAT_REFLECT            = 1u; // 鏡面反射レイ
+static const uint RAY_STAT_SHADOW             = 2u; // ライティング用シャドウレイ
+static const uint RAY_STAT_VOLFOG             = 3u; // ボリュームフォグ用シャドウレイ
+static const uint RAY_STAT_SUBCAM_MONITOR_HIT = 4u; // 2カメ表示先モニターへのヒット数
+
+// LiveStageのメッシュ番号
+// CreateTLASでInstanceID=メッシュ番号
+static const uint SUBCAM_MONITOR_INSTANCE_ID = 2u;
 
 #if ENABLE_RAY_STATS
 RWStructuredBuffer<uint> g_RayCounters : register(u5);
@@ -133,5 +136,7 @@ struct ShadowPayload
 {
     bool isShadowed;
 };
+
+#include "ShaderTuning.hlsli"
 
 #endif

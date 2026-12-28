@@ -1,6 +1,9 @@
 #pragma once
 #include <cstddef>
 
+struct ShaderTuningCB;
+struct PostProcessTuning;
+
 namespace Objects{
 	class ModelBase;
 	namespace Models { class VRMModel; }
@@ -15,6 +18,8 @@ namespace Tools{
 		float maxRadiusPx = 36.0f; // フル解像度換算の最大ぼかし半径[px]
 		float normalThreshold = 0.90f; // 法線バイラテラル下限
 		float depthThreshold = 0.20f; // 相対深度差の許容上限
+		float roughnessScale = 4.0f; // roughness=0.5で最大係数1.0となるスケール
+		float roughnessSigma = 0.12f; // roughness差のバイラテラル許容幅
 	};
 
 	struct PassScaleParams
@@ -32,6 +37,8 @@ namespace Tools{
 		size_t modelCount = 0;
 		Objects::ModelBase* animModel = nullptr;
 		Objects::Lights::SpotLightController* spotCtrl = nullptr;
+		ShaderTuningCB* shaderTuning = nullptr;
+		PostProcessTuning* postProcess = nullptr;
 		ReflectionBlurParams* reflBlur = nullptr;
 		PassScaleParams* passScales = nullptr;
 	};
@@ -55,8 +62,20 @@ namespace Tools{
 		void DrawVrmSpringBoneNode(Objects::Models::VRMModel& vrmModel);
 
 		void DrawSpotLightSection(Objects::Lights::SpotLightController& spotCtrl);
-		void DrawReflectionBlurSection(ReflectionBlurParams& reflBlur);
+		
+		// A: ShaderType別チューニング
+		void DrawShaderTuningSection(ShaderTuningCB& tuning);
+		void DrawCommonLightingTuning(ShaderTuningCB& tuning);
+		void DrawSkinTuning(ShaderTuningCB& tuning);
+		void DrawHairTuning(ShaderTuningCB& tuning);
+		void DrawEyeTuning(ShaderTuningCB& tuning);
+		void DrawClothTuning(ShaderTuningCB& tuning);
+		void DrawMonitorTuning(ShaderTuningCB& tuning);
 
+		// B: 環境・フォグ・ポストプロセル
+		void DrawEnvPostSection(ShaderTuningCB& tuning, PostProcessTuning& post);
+		
+		void DrawReflectionBlurSection(ReflectionBlurParams& reflBlur);
 		void DrawPassScaleSection(PassScaleParams& scales);
 
 	private:

@@ -7,6 +7,8 @@ cbuffer ReflBlurCB : register(b0)
     float g_MaxRadiusPx;     // フル解像度換算の最大ぼかし半径[px]
     float g_NormalThreshold; // 法線バイラテラル下限(dot(n0, n1))
     float g_DepthThreshold;  // 相対深度差の許容上限
+    float g_RoughnessScale;  // roughness=0.5で最大係数1.0となるスケール
+    float g_RoughnessSigma;  // roughness差のバイラテラル許容幅
 };
 
 Texture2D<float4> g_ReflInput : register(t0); // RGB: 反射色，A: 反射ヒット距離
@@ -14,8 +16,6 @@ Texture2D<float4> g_ReflGuide : register(t1); // XYZ: 法線，W: roughness
 Texture2D<float>  g_HitDist   : register(t2); // 1次ヒット距離
 
 static const int REFL_BLUR_TAP_RADIUS = 6; // 片側のタップ数(発行体の分裂を抑制)
-static const float REFL_ROUGHNESS_SCALE = 4.0f; // roughness=0.5で最大係数1.0となるスケール
-static const float REFL_ROUGHNESS_SIGMA = 0.12f; // roughness差のバイラテラル許容幅
 static const float REFL_BLUR_NO_HIT_DIST = 10000.0f;
 static const float REFL_BLUR_WEIGHT_EPS = 1e-5f;
 
@@ -31,7 +31,7 @@ uint2 ComputeReflScale(uint2 fullDim, uint2 reflDim)
 float ComputeReflBlurRadiusPx(float roughness, float primaryDist, float reflHitDist)
 {
     float distFactor = saturate(reflHitDist / max(primaryDist + reflHitDist, 1.0f));
-    float roughFactor = saturate(roughness * roughness * REFL_ROUGHNESS_SCALE);
+    float roughFactor = saturate(roughness * roughness * g_RoughnessScale);
     return clamp(roughFactor * distFactor * g_BlurScale * g_MaxRadiusPx, 0.0f, g_MaxRadiusPx);
 }
 
@@ -56,7 +56,7 @@ float ComputeReflBilateralWeight(
     
     float normalW = saturate((nDot - g_NormalThreshold) / max(1.0f - g_NormalThreshold, REFL_BLUR_WEIGHT_EPS));
     float depthW = exp(-relDepth / max(g_DepthThreshold * 0.5f, REFL_BLUR_WEIGHT_EPS));
-    float roughW = exp(-roughDiff / REFL_ROUGHNESS_SIGMA);
+    float roughW = exp(-roughDiff / max(g_RoughnessSigma, REFL_BLUR_WEIGHT_EPS));
     return normalW * depthW * roughW;
 }
 

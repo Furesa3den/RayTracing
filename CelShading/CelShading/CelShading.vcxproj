@@ -278,6 +278,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
     <ClInclude Include="include\Graphics\Material.h" />
     <ClInclude Include="include\Graphics\RayTracingPipeline.h" />
     <ClInclude Include="include\Graphics\RayTracingShaders.h" />
+    <ClInclude Include="include\Graphics\ShaderTuning.h" />
     <ClInclude Include="include\Objects\AssimpLoader.h" />
     <ClInclude Include="include\Core\ComPtr.h" />
     <ClInclude Include="include\Graphics\ConstantBuffer.h" />
@@ -311,6 +312,7 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\shaders\ReflectionBlur.hlsli" />
+    <None Include="assets\shaders\ShaderTuning.hlsli" />
     <None Include="assets\shaders\SkinningCS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Compute</ShaderType>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">4.0</ShaderModel>

@@ -6,6 +6,7 @@
 #include "Graphics/ConstantBuffer.h"
 #include "Graphics/DescriptorHeap.h"
 #include "Graphics/RayTracingPipeline.h"
+#include "Graphics/ShaderTuning.h"
 #include "Core/ComPtr.h"
 #include <d3d12.h>
 #include <vector>
@@ -60,6 +61,20 @@ private:
 	ConstantBuffer* m_rayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
 	Objects::Camera* m_camera = nullptr;
 	float m_distance = 0.0f;
+
+	// ── 2カメ（ステージモニター中継用） ──────────────────────────────────────
+	static constexpr UINT kSubCamWidth = 819;
+	static constexpr UINT kSubCamHeight = 579;
+	static constexpr UINT kSubCamMonitorMeshIndex = 2;
+	static constexpr float kSubCamHz = 1.0f / 30.0f; // モニターのリフレッシュレート
+	float m_subCamReflashCt = 0.0f;
+	bool m_subCamNeedInitialRender = true;
+	bool m_shouldRenderSubCam = false;
+	ConstantBuffer* m_subRayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
+	Objects::Camera* m_subCamera = nullptr;
+	ComPtr<ID3D12Resource> m_subCamBuffers[2];
+	UINT m_subCamWriteIndex = 0;
+	bool m_subCamMonitorVisible = true; // 起動直後は可視扱いで初回描画する
 
 	// ── ライト ─────────────────────────────────────────────────
 	static constexpr UINT kSpotLightCount = 5u;
@@ -117,35 +132,39 @@ private:
 	// ヒープ内の各スロット（番号）
 	// グローバルヒープ: UAV(0), TLAS(1) の固定2枠 + メッシュごとのテクスチャ(2～)
 	enum DxrHeapSlot : UINT {
-		// DXR Pass 1・2用(u0..u4 / t0..t1)
-		SLOT_HDR_UAV          = 0,  // u0 (DXR PASS 1/ReflBlurV):  HDRカラー UAV
-		SLOT_HITDIST_UAV      = 1,  // u1 (DXR Pass 1):            ヒット距離 UAV
-		SLOT_VOLFOG_UAV       = 2,  // u2 (DXR Pass 2):            半解像度フォグ UAV
-		SLOT_REFL_A_UAV       = 3,  // u3 (DXR Pass 1):            生反射 UAV
-		SLOT_REFL_GUIDE_UAV   = 4,  // u4 (DXR Pass 1):            反射ガイド UAV
-		SLOT_TLAS_SRV         = 5,  // t0 (DXR):                   TLAS SRV
-		SLOT_HITDIST_SRV      = 6,  // t1 (DXR Pass 2):            ヒット距離 SRV
+		// DXR Pass 0 (2カメ) + Pass 1・2用(u0..u4 / t0..t1)
+		SLOT_SUBCAM_UAV_0     = 0,  // u0 (DXR Pass0, buf0):       2カメ書き込み UAV[0]
+		SLOT_SUBCAM_UAV_1     = 1,  // u0 (DXR Pass0, buf1):       2カメ書き込み UAV[1]
+		SLOT_HDR_UAV          = 2,  // u0 (DXR PASS 1/ReflBlurV):  HDRカラー UAV
+		SLOT_HITDIST_UAV      = 3,  // u1 (DXR Pass 1):            ヒット距離 UAV
+		SLOT_VOLFOG_UAV       = 4,  // u2 (DXR Pass 2):            半解像度フォグ UAV
+		SLOT_REFL_A_UAV       = 5,  // u3 (DXR Pass 1):            生反射 UAV
+		SLOT_REFL_GUIDE_UAV   = 6,  // u4 (DXR Pass 1):            反射ガイド UAV
+		SLOT_TLAS_SRV         = 7,  // t0 (DXR):                   TLAS SRV
+		SLOT_HITDIST_SRV      = 8,  // t1 (DXR Pass 2):            ヒット距離 SRV
+		SLOT_SUBCAM_SRV_0     = 9,  // t3 (DXR, buf0):             2カメ表示 SRV[0]
+		SLOT_SUBCAM_SRV_1     = 10, // t3 (DXR, buf1):             2カメ表示 SRV[1]
 		
 		// 反射ブラー用 UAV / SRV (Pass 2.5)
-		SLOT_REFL_B_UAV       = 7,  // u0 (ReflBlurH):             反射中間バッファB UAV
-		SLOT_REFL_A_SRV       = 8,  // t0 (ReflBlurH):             生反射A SRV
-		SLOT_REFL_B_SRV       = 9,  // t0 (ReflBlurV):             反射中間バッファB SRV
-		SLOT_REFL_GUIDE_SRV   = 10, // t1 (ReflBlur H/V):          反射ガイド SRV
-		SLOT_REFL_HITDIST_SRV = 11, // t2 (ReflBlur H/V):          ヒット距離 SRV(t1と2連続)
+		SLOT_REFL_B_UAV       = 11, // u0 (ReflBlurH):             反射中間バッファB UAV
+		SLOT_REFL_A_SRV       = 12, // t0 (ReflBlurH):             生反射A SRV
+		SLOT_REFL_B_SRV       = 13, // t0 (ReflBlurV):             反射中間バッファB SRV
+		SLOT_REFL_GUIDE_SRV   = 14, // t1 (ReflBlur H/V):          反射ガイド SRV
+		SLOT_REFL_HITDIST_SRV = 15, // t2 (ReflBlur H/V):          ヒット距離 SRV(t1と2連続)
 
 		// ブルーム・コンポジット用UAV
-		SLOT_OUTPUT_UAV       = 12, // u0 (Composite):             最終LDR出力 UAV
-		SLOT_BLOOM_A_UAV      = 13, // u0 (Extract/BlurV):         ブルームA UAV
-		SLOT_BLOOM_B_UAV      = 14, // u0 (BlurH):                 ブルームB UAV
+		SLOT_OUTPUT_UAV       = 16, // u0 (Composite):             最終LDR出力 UAV
+		SLOT_BLOOM_A_UAV      = 17, // u0 (Extract/BlurV):         ブルームA UAV
+		SLOT_BLOOM_B_UAV      = 18, // u0 (BlurH):                 ブルームB UAV
 		
 		// コンポジット用SRV 4枚連続(t0..t3) + ブルーム入力兼用
-		SLOT_HDR_SRV          = 15, // t0 (Composite / Extract):    HDRカラー SRV
-		SLOT_COMP_HITDIST_SRV = 16, // t1 (Composite):              ヒット距離 SRV
-		SLOT_VOLFOG_SRV       = 17, // t2 (Composite):              低解像度フォグ SRV
-		SLOT_BLOOM_A_SRV      = 18, // t3 (Composite) / t0 (BlurH): ブルームA SRV 
-		SLOT_BLOOM_B_SRV      = 19, // t0 (BlurV):                  ブルームB SRV
+		SLOT_HDR_SRV          = 19, // t0 (Composite / Extract):    HDRカラー SRV
+		SLOT_COMP_HITDIST_SRV = 20, // t1 (Composite):              ヒット距離 SRV
+		SLOT_VOLFOG_SRV       = 21, // t2 (Composite):              低解像度フォグ SRV
+		SLOT_BLOOM_A_SRV      = 22, // t3 (Composite) / t0 (BlurH): ブルームA SRV 
+		SLOT_BLOOM_B_SRV      = 23, // t0 (BlurV):                  ブルームB SRV
 
-		SLOT_TEX_BEGIN        = 20, // メッシュ用SRVの先頭
+		SLOT_TEX_BEGIN        = 24, // メッシュ用SRVの先頭
 		SLOT_PER_MESH         = 3,  // 1メッシュあたり [テクスチャ, 頂点バッファ, インデックスバッファ] の3スロット
 	};
 
@@ -160,6 +179,11 @@ private:
 	void RegisterTexSRV(UINT slot, ID3D12Resource* res, DXGI_FORMAT fmt);
 	bool ApplyPassScalesIfNeeded();
 
+	// ── シェーダー / ポストプロセス動的チューニング ────────────────────
+	ConstantBuffer* m_shaderTuningCB[Engine::FRAME_BUFFER_COUNT] = {};
+	ShaderTuningCB m_shaderTuning = {};
+	PostProcessTuning m_postProcessTuning = {};
+
 	// ── マテリアルバッファ（グローバル StructuredBuffer 用） ────────────────
 	ComPtr<ID3D12Resource> m_materialBuffer[Engine::FRAME_BUFFER_COUNT];
 	MaterialParam* m_mappedMaterials[Engine::FRAME_BUFFER_COUNT] = {};
@@ -168,11 +192,17 @@ private:
 	void SyncMaterialBuffer(UINT frameIndex);
 
 	// ── レイ本数計測用バッファ（GPU カウンタ） ────────────────────────────
-	static constexpr UINT kRayStatCount = 4;
-	ComPtr<ID3D12Resource> m_rayCountBuffer;
+	enum RayStatCamera : UINT {
+		RAY_CAM_MAIN = 0,
+		RAY_CAM_SUB = 1,
+		RAY_CAM_COUNT
+	};
+	
+	static constexpr UINT kRayStatCount = 5;
+	ComPtr<ID3D12Resource> m_rayCountBuffer[RAY_CAM_COUNT];
 	ComPtr<ID3D12Resource> m_rayCountZeroUpload;
-	ComPtr<ID3D12Resource> m_rayCountReadback[Engine::FRAME_BUFFER_COUNT];
-	const uint32_t* m_mappedRayCountReadback[Engine::FRAME_BUFFER_COUNT] = {};
+	ComPtr<ID3D12Resource> m_rayCountReadback[Engine::FRAME_BUFFER_COUNT][RAY_CAM_COUNT];
+	const uint32_t* m_mappedRayCountReadback[Engine::FRAME_BUFFER_COUNT][RAY_CAM_COUNT] = {};
 	bool m_rayCountReady[Engine::FRAME_BUFFER_COUNT] = {};
 
 	bool CreateRayCountBuffers();

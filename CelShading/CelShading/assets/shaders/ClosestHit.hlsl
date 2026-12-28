@@ -25,8 +25,6 @@
 static const uint TRIANGLE_INDEX_STRIDE = 3u * 4u; // 三角形のバイト幅(3頂点×uint32)
 static const uint MAX_REFLECTION_DEPTH = 1u; // 鏡面反射のレイの最大回帰回数
 static const float REFLECT_NORMAL_BIAS = 0.01f; // 反射レイの自己交差を防ぐ法線オフセット
-static const float REFLECT_ROUGHNESS_MAX = 0.65f; // これより粗い面は鏡面反射レイを撃たない
-static const float REFLECT_EFFECTIVE_MIN = 0.010f; // フレネル込みの実強度がこの値未満なら撃たない
 
 // ── 診断用 (DEBUG_VIEW) 定数 ───────────────────────────────────────────────
 static const float GOLDEN_RATIO_CONJUGATE = 0.61803398875f; // 色相を均等にずらす黄金比の共役
@@ -47,12 +45,13 @@ struct Vertex
 
 // ── ローカルルートシグネチャ（メッシュごとに異なる） ────────────────────────
 // 連続した3ディスクリプタ: t1=テクスチャ, t2=頂点バッファ, t3=インデックスバッファ
-RaytracingAccelerationStructure g_Scene     : register(t0);
-StructuredBuffer<MaterialParam> g_Materials : register(t2);
-Texture2D                     g_DiffuseTex : register(t1, space1);
-StructuredBuffer<Vertex>      g_Vertices   : register(t2, space1);
-ByteAddressBuffer             g_Indices    : register(t3, space1);
-SamplerState                  g_Sampler    : register(s0, space1);
+RaytracingAccelerationStructure g_Scene      : register(t0);
+StructuredBuffer<MaterialParam> g_Materials  : register(t2);
+Texture2D                       g_SubCamTex  : register(t3);
+Texture2D                       g_DiffuseTex : register(t1, space1);
+StructuredBuffer<Vertex>        g_Vertices   : register(t2, space1);
+ByteAddressBuffer               g_Indices    : register(t3, space1);
+SamplerState                    g_Sampler    : register(s0, space1);
 
 cbuffer MaterialIndexCB : register(b0, space1)
 {
@@ -294,7 +293,7 @@ float3 EvaluateBaseLighting(SurfaceInfo surface, bool useAmbientSheen)
 void EvaluateReflection(SurfaceInfo surface, inout RayPayload payload)
 {
     if (payload.Depth >= MAX_REFLECTION_DEPTH 
-        || surface.Material.roughness >= REFLECT_ROUGHNESS_MAX)
+        || surface.Material.roughness >= g_Common.ReflectRoughnessMax)
     {
         return;
     }
@@ -303,15 +302,15 @@ void EvaluateReflection(SurfaceInfo surface, inout RayPayload payload)
     float reflectStrength = smoothness * smoothness * surface.Material.specularScale;
     
     // フレネル反射率(非金属は正面4％、金属はベースカラーで強く反射)
-    float3 F0 = lerp(DIELECTRIC_F0, surface.Albedo, surface.Material.metallic);
+    float3 F0 = lerp(g_Common.DielectricF0.xxx, surface.Albedo, surface.Material.metallic);
     float NdotV = max(dot(surface.Normal, surface.ViewDir), 0.0f);
-    float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, FRESNEL_POWER);
+    float3 fresnel = F0 + (1.0f - F0) * pow(1.0f - NdotV, g_Common.FresnelPower);
     
     float3 reflWeight = fresnel * reflectStrength;
     float maxReflWeight = max(reflWeight.r, max(reflWeight.g, reflWeight.b));
     
     // 実強度によるアーリーリターン
-    if (maxReflWeight <= REFLECT_EFFECTIVE_MIN) return;
+    if (maxReflWeight <= g_Common.ReflectEffectiveMin) return;
     
     // 反射面であることをフル解像度へ記録(低解像度時の非代表ピクセルでも記録する)
     payload.SurfaceNormal = surface.Normal;
@@ -466,10 +465,10 @@ void ClosestHit_Eye(inout RayPayload payload,
     if (g_DirLight.Intensity > 0.0f)
     {
         float dirLuma = dot(g_DirLight.Color, float3(0.2126f, 0.7152f, 0.0722f));
-        float3 dirColor = lerp(dirLuma.xxx, g_DirLight.Color, EYE_LIGHT_COLOR_BLEND);
-        float dirWrap = ComputeWrapDiffuse(dot(surface.Normal, -g_DirLight.Direction), EYE_DIFFUSE_WRAP);
+        float3 dirColor = lerp(dirLuma.xxx, g_DirLight.Color, g_Eye.LightColorBlend);
+        float dirWrap = ComputeWrapDiffuse(dot(surface.Normal, -g_DirLight.Direction), g_Eye.DiffuseWrap);
         finalColor += surface.Albedo * dirColor * lidTint
-                   * (g_DirLight.Intensity * dirWrap * EYE_LIGHT_SCALE);
+                   * (g_DirLight.Intensity * dirWrap * g_Eye.LightScale);
     }
     
     [unroll]
@@ -518,23 +517,52 @@ void ClosestHit_Cloth(inout RayPayload payload,
 void ClosestHit_Monitor(inout RayPayload payload,
                 in BuiltInTriangleIntersectionAttributes attr)
 {
+    // 2カメ表示先モニターが直接または反射経由で参照されたことを記録
+    const bool isSubCamMonitor = InstanceID() == SUBCAM_MONITOR_INSTANCE_ID;
+    if (isSubCamMonitor)
+    {
+        CountRay(RAY_STAT_SUBCAM_MONITOR_HIT);
+    }
+    
     HitSurface hit;
-    if (!BeginPrimaryHit(attr, payload, hit, true, false)) return;
+    if (!BeginPrimaryHit(attr, payload, hit, true, false))
+    {
+        // 2次反射レイで背面モニターに当たった場合も2カメ映像の色を使う
+        if(isSubCamMonitor && payload.Depth > 0u)
+        {
+            float3 subAlbedo =
+                SRGBToLinear(g_SubCamTex.SampleLevel(g_Sampler, hit.UV, 0.0f).rgb);
+            float3 reflColor = subAlbedo * (g_AmbientColor + GetCurrentMaterial().emissive);
+            FinalizeHitPayload(reflColor, hit.WorldPos, payload);
+        }
+        return;
+    }
     
     // ── ライティング計算 ───────────────────────────────────────────────
     SurfaceInfo surface = MakeSurfaceInfo(hit);
     
     uint texW, texH;
-    g_DiffuseTex.GetDimensions(texW, texH);
+    if(isSubCamMonitor)
+    {
+        g_SubCamTex.GetDimensions(texW, texH);
+        surface.Albedo = SRGBToLinear(g_SubCamTex.SampleLevel(g_Sampler, hit.UV, 0.0f).rgb);
+    }
+    else
+    {
+        g_DiffuseTex.GetDimensions(texW, texH);
+    }
     float2 texSize = float2(texW, texH);
+    
     // 1．LED 1粒の中を単色に揃える(セル中心UV+セル幅ミップでサンプリング)
     float ledFade = ComputeMonitorLedFade(hit.Lod);
     float3 monitorAlbedo = surface.Albedo;
     if (ledFade > 0.0f)
     {
         float2 cellUV = ComputeMonitorLedCellUV(hit.UV, texSize);
-        float cellLod = ComputeMonitorLedCellLod(hit.Lod);
-        float3 cellColor = SRGBToLinear(g_DiffuseTex.SampleLevel(g_Sampler, cellUV, cellLod).rgb);
+        float cellLod = isSubCamMonitor ? 0.0f : ComputeMonitorLedCellLod(hit.Lod);
+        float3 cellColor = isSubCamMonitor
+            ? SRGBToLinear(g_SubCamTex.SampleLevel(g_Sampler, cellUV, 0.0f).rgb)
+            : SRGBToLinear(g_DiffuseTex.SampleLevel(g_Sampler, cellUV, cellLod).rgb);
        
     	// ドットが見えている間(ledFade>=0.25)は100%単色、遠景で消えきる直前だけ元色へ戻す
         float snapBlend = ComputeMonitorLedSnapBlend(ledFade);
@@ -542,7 +570,7 @@ void ClosestHit_Monitor(inout RayPayload payload,
     }
     
     // 2．LEDドットを乗算して発光
-    float monitorMask = EvaluateMonitorMask(hit.UV, hit.Lod, float2(texW, texH), g_Time);
+    float monitorMask = EvaluateMonitorMask(hit.UV, hit.Lod, texSize, g_Time);
     float3 finalColor = monitorAlbedo * (g_AmbientColor + surface.Material.emissive * monitorMask);
 
     // 3．カバーガラス表面の映り込み
