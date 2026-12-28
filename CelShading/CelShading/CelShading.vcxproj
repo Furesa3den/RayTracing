@@ -162,7 +162,8 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\SkinningCS.cso" "$(ProjectDir)assets\shaders\SkinningCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\ReflectionBlurHCS.cso" "$(ProjectDir)assets\shaders\ReflectionBlurHCS.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\ReflectionBlurVCS.cso" "$(ProjectDir)assets\shaders\ReflectionBlurVCS.hlsl"</Command>
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\ReflectionBlurVCS.cso" "$(ProjectDir)assets\shaders\ReflectionBlurVCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\SubCamUpScaleCS.cso" "$(ProjectDir)assets\shaders\compute\SubCamUpScaleCS.hlsl"</Command>
       <Message>Copying DLLs and compiling DXR shaders...</Message>
     </PostBuildEvent>
     <Manifest>
@@ -220,7 +221,8 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\BloomBlurCS.cso" "$(ProjectDir)assets\shaders\BloomBlurCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\SkinningCS.cso" "$(ProjectDir)assets\shaders\SkinningCS.hlsl"
 "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\ReflectionBlurHCS.cso" "$(ProjectDir)assets\shaders\ReflectionBlurHCS.hlsl"
-"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\ReflectionBlurVCS.cso" "$(ProjectDir)assets\shaders\ReflectionBlurVCS.hlsl"</Command>
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\ReflectionBlurVCS.cso" "$(ProjectDir)assets\shaders\ReflectionBlurVCS.hlsl"
+"C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x64\dxc.exe" -T cs_6_3 -E main -Zi -Fo "$(OutDir)Shaders\SubCamUpScaleCS.cso" "$(ProjectDir)assets\shaders\compute\SubCamUpScaleCS.hlsl"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -383,6 +385,16 @@ if not exist "$(OutDif)Shaders" mkdir "$(OutDir)Shaders"
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">4.0</ShaderModel>
       <FileType>Document</FileType>
     </None>
+    <FxCompile Include="assets\shaders\compute\SubCamUpScaleCS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">4.0</ShaderModel>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">4.0</ShaderModel>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">4.0</ShaderModel>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Compute</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">4.0</ShaderModel>
+    </FxCompile>
     <FxCompile Include="assets\shaders\SimplePS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
