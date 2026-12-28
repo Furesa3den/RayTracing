@@ -245,8 +245,8 @@ float3 EvaluateSingleSpotVolFog(
     // 交差区間の長さに応じてステップ数を動的に決定
     float marchLen = tEnd - tStart;
     float minStepLength = max(g_SkyFog.VolFogMinStepLength, 1.0f);
-    uint step = max(g_SkyFog.VolFogStepCount, 1u);
-    uint stepCount = clamp((uint) ceil(marchLen / minStepLength), 1u, step);
+    uint maxStep = max(g_SkyFog.VolFogStepCount, 1u);
+    uint stepCount = clamp((uint) ceil(marchLen / minStepLength), 1u, maxStep);
     float stepSize = marchLen / (float) stepCount;
     
     float rangeSq = light.Range * light.Range;

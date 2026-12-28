@@ -13,7 +13,7 @@ SamplerState        g_LinearClamp   : register(s0); // Linear / Clamp サンプ�
 
 cbuffer CompositeCB : register(b0)
 {
-    float g_BilateralDpthSigma; // 深度差のエッジ保持の鋭さ
+    float g_BilateralDepthSigma; // 深度差のエッジ保持の鋭さ
     float g_BilateralSpatialSigma; // 空間ぼかしの広がり(大きいほど滑らか)
     float g_BloomIntensity; // ブルームの合成強度
     float g_TonemapExposure; // 露出倍率(全体の明るさ微調整用)
@@ -61,8 +61,8 @@ void main(uint3 dtid : SV_DispatchThreadID)
     int2 centerIdx = int2(floor(fogPos + 0.5f));
     const int2 maxHalfCoord = int2(halfW - 1, halfH - 1);
     const float spatialSigma = max(g_BilateralSpatialSigma, 1e-3f);
-    const float depthSigma = max(g_BilateralDpthSigma, 1e-4f);
-    const float invTwoSigma2 = 0.5f / (spatialSigma * depthSigma);
+    const float depthSigma = max(g_BilateralDepthSigma, 1e-4f);
+    const float invTwoSigma2 = 0.5f / (spatialSigma * spatialSigma);
     
     float3 accumFog = 0.0f.xxx;
     float totalWeight = 0.0f;

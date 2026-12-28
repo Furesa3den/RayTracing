@@ -519,7 +519,7 @@ namespace Tools{
 			ImGui::SliderFloat("Spec1 Cel Blend", &t.spec1CelBlend, 0.0f, 1.0f, "%.2f");
 			ImGui::SliderFloat("Spec1 Cel Min", &t.spec1CelMin, 0.0f, 0.99f, "%.2f");
 			ImGui::SliderFloat("Spec1 Cel Max", &t.spec1CelMax, 0.01f, 1.0f, "%.2f");
-			if (t.spec1CelMax < t.spec1CelMin + 0.1f)t.spec1CelMax = t.spec1CelMin + 0.01f;
+			if (t.spec1CelMax < t.spec1CelMin + 0.01f)t.spec1CelMax = t.spec1CelMin + 0.01f;
 			ImGui::TreePop();
 		}
 
