@@ -423,11 +423,21 @@ void RayTracingScene::Update()
 	cb->AmbientColor = m_postProcessTuning.ambientColor;
 	cb->Time = m_elapsedTime;
 
-	if(m_subCamera && m_subRayTracingCB[currentIndex]){
-		auto subCb = m_subRayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
-		*subCb = *cb;
-		subCb->ViewInv = XMMatrixInverse(nullptr, m_subCamera->View());
-		subCb->ProjInv = XMMatrixInverse(nullptr, m_subCamera->ProjectView());
+	m_subCamReflashCt += deltaTime;
+	m_shouldRenderSubCam = false;
+	if (m_subCamera && m_subRayTracingCB[currentIndex]) {
+		if (m_subCamReflashCt > kSubCamHz)
+		{
+			m_shouldRenderSubCam = true;
+			m_subCamReflashCt = 0.0f;
+		}
+
+		if (m_shouldRenderSubCam) {
+			auto subCb = m_subRayTracingCB[currentIndex]->GetPtr<RayTracingCB>();
+			*subCb = *cb;
+			subCb->ViewInv = XMMatrixInverse(nullptr, m_subCamera->View());
+			subCb->ProjInv = XMMatrixInverse(nullptr, m_subCamera->ProjectView());
+		}
 	}
 }
 
@@ -897,7 +907,7 @@ void RayTracingScene::UpdateDescriptors(ID3D12GraphicsCommandList4* cmd, UINT cu
 	//  Pass 0: 2カメ低解像度レイトレーシング (RayGen_SubCamera)
 	//          m_subCamWriteBuffer (u0) → m_subCamDisplayBuffer (モニターSRV)
 	// =========================================================================
-	if(m_subCamera && m_subCamWriteBuffer && m_suCamDisplayBuffer){
+	if(m_shouldRenderSubCam && m_subCamera && m_subCamWriteBuffer && m_suCamDisplayBuffer){
 		cmd->SetComputeRootSignature(m_pipeline.GetGlobalRootSignature());
 		cmd->SetPipelineState1(m_pipeline.GetStateObject());
 

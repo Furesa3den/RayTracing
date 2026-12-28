@@ -124,7 +124,7 @@ static_assert(sizeof(ClothTuning) == 48);
 // ── Monitor シェーダー用 ─────────────────────────────────────────
 struct alignas(16) MonitorTuning
 {
-	float ledTexelStep = 8.0f; // テクスチャ何テクセルごとに1LEDを配置するか(小さいほど細かい)
+	float ledTexelStep = 2.0f; // テクスチャ何テクセルごとに1LEDを配置するか(小さいほど細かい)
 	float ledRadius = 0.34f; // LED発光部の半径(最大0.5)
 	float ledSoftness = 0.05f; // ドット境界の柔らかさ
 	float ledDarken = 1.00f; // ドット間の暗い隙間の暗さ(0.0=なし，1.0=真っ黒)

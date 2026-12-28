@@ -66,6 +66,11 @@ private:
 	static constexpr UINT kSubCamWidth = 819;
 	static constexpr UINT kSubCamHeight = 579;
 	static constexpr UINT kSubCamMonitorMeshIndex = 2;
+	static constexpr UINT kSubCamUpdateInterval = 2;
+	static constexpr float kSubCamHz = 1.0f / 30.0f;
+	float m_subCamReflashCt = 0.0f;
+	bool m_subCamNeedInitialRender = true;
+	bool m_shouldRenderSubCam = false;
 	ConstantBuffer* m_subRayTracingCB[Engine::FRAME_BUFFER_COUNT] = {};
 	Objects::Camera* m_subCamera = nullptr;
 	ComPtr<ID3D12Resource> m_subCamWriteBuffer;
