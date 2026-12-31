@@ -74,6 +74,7 @@ namespace Objects::Models {
 	struct SpringGlobalParams
 	{
 		bool enabled = true;
+		bool enableColliders = true;
 		float gravityScale = 1.0f;
 		DirectX::XMFLOAT3 windDir = { 1.0f,0.0f, 0.0f };
 		float windStrength = 0.0f;
@@ -129,10 +130,28 @@ namespace Objects::Models {
 		void ResetAllGroups();
 
 	private:
+		struct EvaluatedCollider
+		{
+			SpringColliderShape shape = SpringColliderShape::Sphere;
+			DirectX::XMFLOAT3 head = { 0.0f, 0.0f, 0.0f };
+			DirectX::XMFLOAT3 tail = { 0.0f, 0.0f, 0.0f };
+			float radius = 0.0f;
+			bool valid = false;
+		};
+
 		void BuildDescendantTables(const Skeleton& skeleton);
+		void UpdateColliders(const std::vector<DirectX::XMMATRIX>& globalTransforms);
+		DirectX::XMVECTOR ResolveCollisions(
+			DirectX::FXMVECTOR tailPos,
+			DirectX::FXMVECTOR headPos,
+			DirectX::FXMVECTOR fallbackDir,
+			float boneLength,
+			float hitRadius,
+			const SpringGroup& group) const;
 
 		VRMSpringBoneData m_data;
 		SpringGlobalParams m_global;
+		std::vector<EvaluatedCollider> m_evalColliders;
 		bool m_needsReset = true;
 		float m_windTime = 0.0f;
 		bool m_prevGlobalEnabled = true;

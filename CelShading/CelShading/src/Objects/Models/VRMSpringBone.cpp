@@ -16,6 +16,15 @@ namespace Objects::Models
 		constexpr float kSettleDispSqEps = 1e-10f; // 静止スリープ判定の変位二乗しきい値
 		constexpr int   kSettleFrameCount = 5;     // 連続静止フレーム数でスリープ
 
+		// AssimpLoaderでaiProcess_ConvertToLeftHanded / aiProcess_MakeFeftHandedを
+		// 指定している場合はtrue、指定していない場合はfalseにする
+		constexpr bool kFlipColliderZ = false;
+
+		XMVECTOR LoadColliderLocalPos(const XMFLOAT3& p)
+		{
+			return XMVectorSet(p.x, p.y, kFlipColliderZ ? -p.z : p.z, 0.0f);
+		}
+
 		// 正規化済みベクトル fromDir → toDir への最短回転クォータニオン（行ベクトル規約）
 		XMVECTOR FromToRotation(FXMVECTOR fromDir, FXMVECTOR toDir)
 		{
@@ -45,6 +54,7 @@ namespace Objects::Models
 
 	bool VRMSpringBone::LoadFromVRM(const std::wstring& vrmPath, const Skeleton& skeleton) {
 		m_data = VRMSpringBoneData{};
+		m_evalColliders.clear();
 		m_needsReset = true;
 		m_isSettled = false;
 		m_settledFrames = 0;
@@ -55,6 +65,7 @@ namespace Objects::Models
 		}
 
 		BuildDescendantTables(skeleton);
+		m_evalColliders.resize(m_data.colliders.size());
 		return true;
 	}
 
@@ -139,6 +150,10 @@ namespace Objects::Models
 
 		float maxDispSq = 0.0f;
 		bool anyJustInitialized = false;
+
+		if (canIntegrate && m_global.enableColliders && !m_data.colliders.empty()) {
+			UpdateColliders(globalTransforms);
+		}
 
 		for (int step = 0; step < subSteps; ++step) {
 			if (canIntegrate) {
@@ -235,7 +250,21 @@ namespace Objects::Models
 						: boneAxisModel;
 					nextTailModel = headPos + newDirModel * joint.boneLength;
 
-					// ※ Commit 4 でここにコライダー衝突解決と再長さ制約を挿入する
+					// 2.5. コライダー衝突解決 + 再長さ制約
+					if (m_global.enableColliders && !group.colliderGroupIndices.empty()) {
+						nextTailModel = ResolveCollisions(
+							nextTailModel,
+							headPos,
+							boneAxisModel,
+							joint.boneLength,
+							joint.param.hitRadius,
+							group);
+
+						const XMVECTOR resolvedVec = nextTailModel - headPos;
+						if (XMVectorGetX(XMVector3LengthSq(resolvedVec)) > 1e-8f) {
+							newDirModel = XMVector3Normalize(resolvedVec);
+						}
+					}
 
 					// 静止スリープ判定用の移動量記録
 					const float dispSq = XMVectorGetX(XMVector3LengthSq(nextTailModel - currTailModel));
@@ -292,6 +321,112 @@ namespace Objects::Models
 			m_settledFrames = 0;
 			m_isSettled = false;
 		}
+	}
+
+	void VRMSpringBone::UpdateColliders(const std::vector<XMMATRIX>& globalTransforms)
+	{
+		const size_t nodeCount = globalTransforms.size();
+		const size_t colliderCount = m_data.colliders.size();
+		if (m_evalColliders.size() != colliderCount) {
+			m_evalColliders.resize(colliderCount);
+		}
+
+		for (size_t i = 0; i < colliderCount; ++i) {
+			const auto& src = m_data.colliders[i];
+			auto& dst = m_evalColliders[i];
+
+			if (src.nodeIndex < 0 || static_cast<size_t>(src.nodeIndex) >= nodeCount || src.radius <= 0.0f) {
+				dst.valid = false;
+				continue;
+			}
+
+			const XMMATRIX& nodeGlobal = globalTransforms[static_cast<size_t>(src.nodeIndex)];
+
+			// ノード行列の最大軸スケールを半径へ反映
+			const float sx = XMVectorGetX(XMVector3Length(nodeGlobal.r[0]));
+			const float sy = XMVectorGetX(XMVector3Length(nodeGlobal.r[1]));
+			const float sz = XMVectorGetX(XMVector3Length(nodeGlobal.r[2]));
+			const float maxScale = (std::max)(sx, (std::max)(sy, sz));
+
+			dst.shape = src.shape;
+			dst.radius = src.radius * maxScale;
+
+			const XMVECTOR headModel = XMVector3TransformCoord(LoadColliderLocalPos(src.offset), nodeGlobal);
+			XMStoreFloat3(&dst.head, headModel);
+
+			if (src.shape == SpringColliderShape::Capsule) {
+				const XMVECTOR tailModel = XMVector3TransformCoord(LoadColliderLocalPos(src.tail), nodeGlobal);
+				XMStoreFloat3(&dst.tail, tailModel);
+			}
+			else {
+				dst.tail = dst.head;
+			}
+
+			dst.valid = (dst.radius > 1e-6f);
+		}
+	}
+
+	XMVECTOR VRMSpringBone::ResolveCollisions(
+		FXMVECTOR tailPos,
+		FXMVECTOR headPos,
+		FXMVECTOR fallbackDir,
+		float boneLength,
+		float hitRadius,
+		const SpringGroup& group) const
+	{
+		XMVECTOR nextTail = tailPos;
+
+		for (size_t cgIdx : group.colliderGroupIndices) {
+			if (cgIdx >= m_data.colliderGroups.size()) continue;
+			const auto& cg = m_data.colliderGroups[cgIdx];
+
+			for (size_t colIdx : cg.colliderIndices) {
+				if (colIdx >= m_evalColliders.size()) continue;
+				const auto& col = m_evalColliders[colIdx];
+				if (!col.valid) continue;
+
+				const float minDist = col.radius + (std::max)(hitRadius, 0.0f);
+				if (minDist <= 1e-6f) continue;
+
+				// Sphere は中心点、Capsule は線分 head-tail 上の最近接点を算出
+				XMVECTOR closestPoint = XMLoadFloat3(&col.head);
+				if (col.shape == SpringColliderShape::Capsule) {
+					const XMVECTOR p0 = closestPoint;
+					const XMVECTOR p1 = XMLoadFloat3(&col.tail);
+					const XMVECTOR seg = p1 - p0;
+					const float segLenSq = XMVectorGetX(XMVector3LengthSq(seg));
+					if (segLenSq > 1e-8f) {
+						const float t = std::clamp(
+							XMVectorGetX(XMVector3Dot(nextTail - p0, seg)) / segLenSq,
+							0.0f, 1.0f);
+						closestPoint = p0 + seg * t;
+					}
+				}
+
+				const XMVECTOR diff = nextTail - closestPoint;
+				const float distSq = XMVectorGetX(XMVector3LengthSq(diff));
+				if (distSq < minDist * minDist) {
+					XMVECTOR pushDir;
+					if (distSq > 1e-10f) {
+						pushDir = diff * (1.0f / std::sqrt(distSq));
+					}
+					else {
+						// コライダー中心と完全に重なった場合はボーン初期方向へ逃がす
+						pushDir = fallbackDir;
+					}
+
+					// 球／カプセル表面へ押し出し、直後にボーン長制約を再適用
+					nextTail = closestPoint + pushDir * minDist;
+					const XMVECTOR toTail = nextTail - headPos;
+					const XMVECTOR dir = (XMVectorGetX(XMVector3LengthSq(toTail)) > 1e-8f)
+						? XMVector3Normalize(toTail)
+						: fallbackDir;
+					nextTail = headPos + dir * boneLength;
+				}
+			}
+		}
+
+		return nextTail;
 	}
 
 	SpringGlobalParams& VRMSpringBone::GetGlobalParams() { return m_global; }
