@@ -281,6 +281,44 @@ namespace Objects {
 		}
 	}
 
+	void ModelBase::PostEvaluatePose(
+		float /*deltaTime*/,
+		std::vector<DirectX::XMMATRIX>& /*localTransforms*/,
+		std::vector<DirectX::XMMATRIX>& /*globalTransforms*/)
+	{
+	}
+
+	bool ModelBase::NeedsPoseUpdate() const { return false; }
+
+	void ModelBase::OnAnimationReset() {}
+
+	DirectX::XMMATRIX ModelBase::ComputeWorldToModelRotation() const
+	{
+		// m_transform は列ベクトル規約の 3x4 (ObjectToWorld)
+		// 各列がモデルローカル X/Y/Z 軸のワールド方向を表す
+		auto normalizeCol = [](float x, float y, float z, XMVECTOR fallback) {
+			const XMVECTOR v = XMVectorSet(x, y, z, 0.0f);
+			return (XMVectorGetX(XMVector3LengthSq(v)) > 1e-8f) ? XMVector3Normalize(v) : fallback;
+			};
+
+		const XMVECTOR c0 = normalizeCol(m_transform[0][0], m_transform[1][0], m_transform[2][0], XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f));
+		const XMVECTOR c1 = normalizeCol(m_transform[0][1], m_transform[1][1], m_transform[2][1], XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+		const XMVECTOR c2 = normalizeCol(m_transform[0][2], m_transform[1][2], m_transform[2][2], XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f));
+
+		XMFLOAT3 f0{}, f1{}, f2{};
+		XMStoreFloat3(&f0, c0);
+		XMStoreFloat3(&f1, c1);
+		XMStoreFloat3(&f2, c2);
+
+		// 行ベクトル規約で XMVector3TransformNormal(vWorld, mat) = (dot(vWorld, c0), dot(vWorld, c1), dot(vWorld, c2))
+		XMFLOAT4X4 m(
+			f0.x, f1.x, f2.x, 0.0f,
+			f0.y, f1.y, f2.y, 0.0f,
+			f0.z, f1.z, f2.z, 0.0f,
+			0.0f, 0.0f, 0.0f, 1.0f);
+		return XMLoadFloat4x4(&m);
+	}
+
 #pragma region 読み込み
 
 	// DXR 用: シェーダービジブルなヒープに直接 SRV を書き込む
@@ -346,6 +384,7 @@ namespace Objects {
 		m_hasAnim = true;
 		m_animPaused = false;
 		m_animPoseDirty = true;
+		OnAnimationReset();
 
 #ifdef _DEBUG
 		// モデル側と一致したチャンネル数を確認(0件ならボーン名不一致)
@@ -466,13 +505,14 @@ namespace Objects {
 
 #pragma region 更新処理
 
-	void ModelBase::UpdateBoneMatrices(UINT frameIndex)
+	void ModelBase::UpdateBoneMatrices(UINT frameIndex, float deltaTime)
 	{
 		if (m_skeleton.Bones.empty() || m_skeleton.Nodes.empty()) return;
 		if (frameIndex >= m_mappedBoneMatrices.size() || !m_mappedBoneMatrices[frameIndex]) return;
 
 		// 1．ノード階層を親→子の順にたどり、各ノードのグローバル行列を求める
 		const size_t nodeCount = m_skeleton.Nodes.size();
+		std::vector<XMMATRIX> localTransforms(nodeCount);
 		std::vector<XMMATRIX> globalTransforms(nodeCount);
 
 		for (size_t i = 0; i < nodeCount; ++i) {
@@ -500,10 +540,14 @@ namespace Objects {
 				}
 			}
 
+			localTransforms[i] = local;
 			globalTransforms[i] = (node.ParentIndex >= 0)
 				? (local * globalTransforms[node.ParentIndex])
 				: local;
 		}
+
+		// 1.5．派生モデル固有のポストポーズ処理（VRM SpringBone など）
+		PostEvaluatePose(deltaTime, localTransforms, globalTransforms);
 
 		// 2．各ボーンの最終スキニング行列(Offset * Global)を算出してGPUバッファへコピー
 		const size_t boneCount = m_skeleton.Bones.size();
@@ -583,12 +627,12 @@ namespace Objects {
 	}
 
 	bool ModelBase::UpdateAnimation(float deltaTime, UINT frameIndex){
-		if (!m_hasAnim || m_animation.Duration <= 0.0f) return false;
+		if (!HasSkeleton()) return false;
 
 		bool dirty = m_animPoseDirty;
 		m_animPoseDirty = false;
 
-		if(!m_animPaused && m_animSpeed> 0.0f){
+		if (m_hasAnim && m_animation.Duration > 0.0f && !m_animPaused && m_animSpeed > 0.0f) {
 			const float prevTime = m_animTime;
 			m_animTime += deltaTime * m_animation.TicksPerSecond * m_animSpeed;
 			if (m_loopAnim) {
@@ -603,9 +647,9 @@ namespace Objects {
 			if (m_animTime != prevTime) dirty = true;
 		}
 
-		if (!dirty) return false;
+		if (!dirty && !NeedsPoseUpdate()) return false;
 
-		UpdateBoneMatrices(frameIndex);
+		UpdateBoneMatrices(frameIndex, deltaTime);
 		return true;
 	}
 
@@ -675,6 +719,7 @@ namespace Objects {
 		if(!paused && !m_loopAnim && m_animTime >= m_animation.Duration){
 			m_animTime = 0.0f;
 			m_animPoseDirty = true;
+			OnAnimationReset();
 		}
 		m_animPaused = paused;
 	}
@@ -689,11 +734,13 @@ namespace Objects {
 		if(ticks != m_animTime){
 			m_animTime = ticks;
 			m_animPoseDirty = true;
+			OnAnimationReset();
 		}
 	}
 	void ModelBase::ResetAnimation(){
 		m_animTime = 0.0f;
 		m_animPoseDirty = true;
+		OnAnimationReset();
 	}
 
 	bool ModelBase::IsAnimPaused() const { return m_animPaused; }

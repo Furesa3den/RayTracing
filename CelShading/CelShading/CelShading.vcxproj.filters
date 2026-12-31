@@ -117,6 +117,15 @@
     <ClCompile Include="src\Core\Tools\SceneControlGUI.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="src\Core\Utility\GlbJsonUtil.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Objects\Models\VRMSpringBone.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Objects\Models\VRMSpringBoneLoader.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\Core\App.h">
@@ -253,8 +262,17 @@
     </ClInclude>
     <ClInclude Include="include\Core\Tools\SceneControlGUI.h">
       <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
+    </ClInclude> 
     <ClInclude Include="include\Graphics\ShaderTuning.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Core\Utility\GlbJsonUtil.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Objects\Models\VRMSpringBone.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="include\Objects\Models\VRMSpringBoneLoader.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
   </ItemGroup>
